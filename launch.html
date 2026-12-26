@@ -9,17 +9,17 @@
 <body>
   <main>
     <h1>Starting clinician sign-in…</h1>
-    <p>You are leaving this page for the SMART sandbox. Sign in there as the user, then the sandbox sends you back here.</p>
+    <p>You are leaving this page for the SMART sandbox. Sign in as a clinician, then select a patient to review in EquiMetrics.</p>
     <p id="error"></p>
   </main>
   <script>
-    // Patient standalone against the SMART Health IT R4 sandbox.
-    // The sandbox reads the "/sim/..." segment and shows a user login
-    // because the launch type is patient-standalone (the 3 below).
+    // Provider standalone against the SMART Health IT R4 sandbox.
+    // Launch type 2 shows the provider login. An empty patient selection
+    // lets the sandbox prompt the clinician to choose a patient.
     // A different iss on the query string wins, so the SMART Launcher can
     // still start this same page.
     var launchOptions = [
-      3, "", "", "AUTO",
+      2, "", "", "AUTO",
       0, 0, 0,
       "", "", "", "", "", "", "",
       0, 1, ""
@@ -34,8 +34,8 @@
     FHIR.oauth2.authorize({
       // Public client. The sandbox does not require a registered secret.
       clientId: "my_web_app",
-      // launch/patient asks the sandbox to pick the patient during sign-in.
-      scope: "launch/patient openid fhirUser patient/Patient.read patient/AllergyIntolerance.read patient/Condition.read patient/MedicationRequest.read patient/Immunization.read patient/Observation.read",
+      // launch/patient enables patient selection; every FHIR resource scope is read-only.
+      scope: "launch/patient openid fhirUser user/Practitioner.read patient/Patient.read patient/AllergyIntolerance.read patient/Condition.read patient/MedicationRequest.read patient/Immunization.read patient/Observation.read",
       // Must be this app's index.html. fhir-client turns the relative URL
       // into the full GitHub Pages URL before sending it.
       redirectUri: "index.html",
