@@ -3,11 +3,80 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>My summary | EquiMetrics</title>
+  <title>EquiMetrics | My summary</title>
   <script src="https://cdn.jsdelivr.net/npm/fhirclient@3.0.1/bundle/fhir-client.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <style>
-    body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 40rem; line-height: 1.45; padding: 0 1rem; }
+    :root {
+      --navy:#17324d;
+      --green:#2f7665;
+      --green-dark:#12372a;
+      --green-pale:#edf5f1;
+      --ink:#1d2935;
+      --muted:#64748b;
+      --line:#dde5e1;
+      --white:#fff;
+      --shadow:0 8px 24px rgba(23,50,77,.08);
+    }
+    * { box-sizing: border-box; }
+    body {
+      min-height: 100vh;
+      margin: 0;
+      color: var(--ink);
+      background: #f3f7f8;
+      font-family: system-ui, sans-serif;
+      line-height: 1.5;
+    }
+    main { width: min(100% - 2rem, 58rem); margin: 0 auto; padding: 2rem 0 4rem; }
+    .app-header {
+      display: flex;
+      align-items: center;
+      gap: .75rem;
+      margin-bottom: 2rem;
+      color: var(--navy);
+      font-size: 1.2rem;
+      font-weight: 750;
+    }
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      width: 2.5rem;
+      height: 2.5rem;
+      border-radius: .75rem;
+      color: white;
+      background: var(--green);
+      font-size: .9rem;
+      letter-spacing: .04em;
+    }
+    #signed-out {
+      max-width: 46rem;
+      margin: clamp(2rem, 10vh, 6rem) auto 0;
+      padding: clamp(1.5rem, 6vw, 3.5rem);
+      border: 1px solid var(--line);
+      border-radius: 1.25rem;
+      background: var(--white);
+      box-shadow: var(--shadow);
+    }
+    #signed-out h1 { margin: 0; color: var(--navy); font-size: clamp(1.8rem, 5vw, 2.65rem); line-height: 1.15; }
+    #signed-out h2 { margin: .8rem 0 0; color: var(--green); font-size: clamp(1.05rem, 2.7vw, 1.35rem); }
+    #signed-out p { max-width: 38rem; margin: 1rem 0 0; color: var(--muted); }
+    #signed-out ul { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin: 1.75rem 0 0; padding: 0; list-style: none; }
+    .sign-in-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 3rem;
+      padding: .75rem 1.25rem;
+      border-radius: .6rem;
+      color: white;
+      background: var(--navy);
+      font-weight: 700;
+      text-decoration: none;
+      transition: background-color .15s ease, transform .15s ease;
+    }
+    .sign-in-button:hover { background: var(--green-dark); transform: translateY(-1px); }
+    #signed-out a:focus-visible { outline: 3px solid #48a997; outline-offset: 3px; }
+    #signed-out li:last-child a { color: var(--navy); }
     section { margin-top: 1.5rem; }
     h2 { font-size: 1.1rem; margin-bottom: 0.3rem; }
     ul { margin: 0.2rem 0 0; padding-left: 1.2rem; }
@@ -16,16 +85,23 @@
     .error { color: #8a1f1f; }
     .muted { color: #444; }
     #qr { display: none; margin-top: 0.75rem; }
+    @media (max-width: 480px) {
+      main { width: min(100% - 1.25rem, 58rem); padding-top: 1.25rem; }
+      #signed-out { margin-top: 2rem; }
+      #signed-out ul { align-items: flex-start; flex-direction: column; }
+    }
   </style>
 </head>
 <body>
   <main>
-    <h1>My summary</h1>
+    <header class="app-header"><span class="brand-mark" aria-hidden="true">EM</span><span>EquiMetrics</span></header>
 
     <section id="signed-out">
-      <p>Sign in as the patient. This app builds an International Patient Summary from your sandbox record, then a SMART Health Link you can scan.</p>
+      <h1>EquiMetrics</h1>
+      <h2>Clinical Outcomes and Patient Progress Dashboard</h2>
+      <p>Review patient progress and health outcomes using information from the SMART on FHIR sandbox. Sign in to view the available patient summary and share it securely.</p>
       <ul>
-        <li><a href="./launch.html">Sign in</a></li>
+        <li><a class="sign-in-button" href="./launch.html">Sign in securely</a></li>
         <li><a href="./health.html">Health check</a></li>
       </ul>
     </section>
