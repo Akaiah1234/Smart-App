@@ -303,6 +303,7 @@
       <ul>
         <li><a class="sign-in-button" href="./launch.html">Live FHIR sign-in</a></li>
         <li><button id="start-demo" class="demo-button" type="button">Explore synthetic demonstration</button></li>
+        <li><a href="./launch.html?mode=patient">Individual-patient SMART launch</a></li>
         <li><a href="./health.html">Health check</a></li>
       </ul>
     </section>
@@ -438,7 +439,7 @@
         <div class="progress-charts" id="progress-charts"></div>
       </section>
 
-      <p class="panel-description">Clinical record sections show “Not available” when data is absent or the launch authorization does not allow access for this patient.</p>
+      <p class="panel-description">The population launch reads Patient, Condition, and Observation. Allergies, medications, immunizations, and health-link sharing require the separate individual-patient SMART launch.</p>
       <section class="record-grid" aria-label="Clinical record sections">
         <article class="record-card"><h3>Conditions</h3><ul id="problems"></ul></article>
         <article class="record-card"><h3>Medications</h3><ul id="medications"></ul></article>
@@ -556,7 +557,9 @@
         livePopulation = data;
         population = data;
         document.getElementById("cohort-status").textContent =
-          "Loaded " + data.patients.length + " authorized Patient records; reporting reflects this accessible cohort only.";
+          data.patients.length
+            ? "Loaded " + data.patients.length + " Patient records linked to the authenticated Practitioner; reporting reflects this cohort only."
+            : "No Patient records linked to the authenticated Practitioner were returned; no population data is reported.";
         initializeFilters();
         renderAnalytics();
       }).catch(function (error) {
@@ -628,32 +631,49 @@
     }
 
     function loadPopulationData(client) {
-      return Promise.all([
-        readResourceType(client, "Patient"),
-        readResourceType(client, "Condition"),
-        readResourceType(client, "Observation")
-      ]).then(function (resources) {
-        var patients = resources[0].filter(function (patient) { return patient.id; });
-        var patientMap = {};
-        patients.forEach(function (patient) {
-          setPatientResources(patient, [], []);
-          patientMap[patient.id] = patient;
+      return Promise.resolve().then(function () {
+        var practitionerId = authenticatedPractitionerId(client);
+        var patientUrl = "Patient?general-practitioner="
+          + encodeURIComponent("Practitioner/" + practitionerId) + "&_count=100";
+        return readPages(client, patientUrl, []).then(function (patientResources) {
+          var patients = patientResources.filter(function (patient) { return patient.id; });
+          if (!patients.length) return { patients: [], conditions: [], observations: [] };
+          var patientMap = {};
+          patients.forEach(function (patient) {
+            setPatientResources(patient, [], []);
+            patientMap[patient.id] = patient;
+          });
+          return Promise.all([
+            readResourcesForPatients(client, "Condition", patients),
+            readResourcesForPatients(client, "Observation", patients)
+          ]).then(function (resources) {
+            var conditions = resources[0].filter(function (condition) {
+              var patient = patientMap[referenceId(condition.subject && condition.subject.reference)];
+              if (!patient) return false;
+              patient.__conditions.push(condition);
+              return true;
+            });
+            var observations = resources[1].filter(function (observation) {
+              var subject = observation.subject || observation.patient;
+              var patient = patientMap[referenceId(subject && subject.reference)];
+              if (!patient) return false;
+              patient.__observations.push(observation);
+              return true;
+            });
+            return { patients: patients, conditions: conditions, observations: observations };
+          });
         });
-        var conditions = resources[1].filter(function (condition) {
-          var patient = patientMap[referenceId(condition.subject && condition.subject.reference)];
-          if (!patient) return false;
-          patient.__conditions.push(condition);
-          return true;
-        });
-        var observations = resources[2].filter(function (observation) {
-          var subject = observation.subject || observation.patient;
-          var patient = patientMap[referenceId(subject && subject.reference)];
-          if (!patient) return false;
-          patient.__observations.push(observation);
-          return true;
-        });
-        return { patients: patients, conditions: conditions, observations: observations };
       });
+    }
+
+    function authenticatedPractitionerId(client) {
+      var reference = client.user && client.user.fhirUser;
+      var match = typeof reference === "string"
+        && reference.match(/(?:^|\/)Practitioner\/([^/?#]+)/);
+      if (!match) {
+        throw new Error("SMART authorization did not provide an authenticated Practitioner identity; no population records were queried.");
+      }
+      return match[1];
     }
 
     function setPatientResources(patient, conditions, observations) {
@@ -663,8 +683,20 @@
       });
     }
 
-    function readResourceType(client, resourceType) {
-      return readPages(client, resourceType + "?_count=100", []);
+    function readResourcesForPatients(client, resourceType, patients) {
+      var patientIds = patients.map(function (patient) { return patient.id; });
+      var requests = [];
+      for (var start = 0; start < patientIds.length; start += 50) {
+        var patientBatch = patientIds.slice(start, start + 50);
+        var url = resourceType + "?patient=" + encodeURIComponent(patientBatch.join(","))
+          + "&_count=100";
+        requests.push(readPages(client, url, []));
+      }
+      return Promise.all(requests).then(function (batches) {
+        return batches.reduce(function (resources, batch) {
+          return resources.concat(batch);
+        }, []);
+      });
     }
 
     function referenceId(reference) {
@@ -1183,24 +1215,30 @@
     // The sandbox does not implement Patient/$summary. These reads are the
     // sections of an International Patient Summary, scoped to the signed-in patient.
     function loadSummary(client, id) {
-      var patientRequest = client.patient && client.patient.id === id
+      var hasPatientContext = client.patient && client.patient.id === id;
+      var patientRequest = hasPatientContext
         ? client.patient.read()
         : client.request("Patient/" + encodeURIComponent(id));
+      var patientOnlyRequests = hasPatientContext
+        ? Promise.all([
+          search(client, "AllergyIntolerance", id),
+          search(client, "MedicationRequest", id),
+          search(client, "Immunization", id)
+        ])
+        : Promise.resolve([null, null, null]);
       return Promise.all([
         patientRequest,
         search(client, "Condition", id),
-        search(client, "AllergyIntolerance", id),
-        search(client, "MedicationRequest", id),
-        search(client, "Immunization", id),
-        search(client, "Observation", id)
+        search(client, "Observation", id),
+        patientOnlyRequests
       ]).then(function (rows) {
         summary = {
           patient: rows[0],
           problems: rows[1],
-          allergies: rows[2],
-          medications: rows[3],
-          immunizations: rows[4],
-          results: rows[5]
+          results: rows[2],
+          allergies: rows[3][0],
+          medications: rows[3][1],
+          immunizations: rows[3][2]
         };
         return summary;
       });
@@ -1233,7 +1271,7 @@
 
     function search(client, type, patientId) {
       var url = type + "?patient=" + encodeURIComponent(patientId) + "&_count=100";
-      return readPages(client, url, []).catch(function () { return []; });
+      return readPages(client, url, []);
     }
 
     function readPages(client, url, resources) {
@@ -1252,7 +1290,8 @@
       document.getElementById("analytics-dashboard").hidden = true;
       document.getElementById("record").hidden = false;
       document.getElementById("record-mode").hidden = activeMode !== "demo";
-      document.getElementById("share-card").hidden = activeMode === "demo";
+      document.getElementById("share-card").hidden =
+        activeMode === "demo" || !data.allergies || !data.medications || !data.immunizations;
       var patient = data.patient;
       document.getElementById("identity").textContent = formatName(patient);
       document.getElementById("patient-age").textContent = formatAge(patient.birthDate);
@@ -1838,6 +1877,12 @@
     function fillList(id, items, label) {
       var list = document.getElementById(id);
       list.textContent = "";
+      if (!items) {
+        var unavailable = document.createElement("li");
+        unavailable.textContent = "Requires the individual-patient SMART launch";
+        list.appendChild(unavailable);
+        return;
+      }
       if (!items.length) {
         var empty = document.createElement("li");
         empty.textContent = "Not available";

@@ -9,15 +9,16 @@
 <body>
   <main>
     <h1>Starting clinician sign-in…</h1>
-    <p>You are leaving this page for the SMART sandbox. Sign in as a clinician, then select a patient to review in EquiMetrics.</p>
+    <p>You are leaving this page for the SMART sandbox. Sign in as a clinician to review the authorized population dashboard.</p>
+    <p id="launch-mode-note"></p>
     <p id="error"></p>
   </main>
   <script>
     // Provider standalone against the SMART Health IT R4 sandbox.
-    // Launch type 2 shows the provider login. An empty patient selection
-    // lets the sandbox prompt the clinician to choose a patient.
+    // Patient context is requested only for the alternate individual-patient launch.
     // A different iss on the query string wins, so the SMART Launcher can
     // still start this same page.
+    var individualPatientLaunch = new URLSearchParams(location.search).get("mode") === "patient";
     var launchOptions = [
       2, "", "", "AUTO",
       0, 0, 0,
@@ -29,14 +30,24 @@
       + btoa(JSON.stringify(launchOptions)).replace(/=+$/g, "").replace(/\+/g, "-").replace(/\//g, "_")
       + "/fhir";
 
+    var scope = "openid fhirUser user/Practitioner.read user/Patient.read "
+      + "user/Condition.read user/Observation.read";
+    if (individualPatientLaunch) {
+      document.getElementById("launch-mode-note").textContent =
+        "Individual-patient demonstration: the SMART sandbox may ask you to select one patient.";
+      scope += " launch/patient patient/Patient.read patient/AllergyIntolerance.read "
+        + "patient/Condition.read patient/MedicationRequest.read "
+        + "patient/Immunization.read patient/Observation.read";
+    }
+
     // authorize() redirects the browser. Code after it does not run
     // unless the sandbox cannot be reached.
     FHIR.oauth2.authorize({
       // Public client. The sandbox does not require a registered secret.
       clientId: "my_web_app",
-      // User-level read scopes support authorized cohort analysis; patient scopes
-      // retain the selected-patient drill-down and SMART Health Link workflow.
-      scope: "launch/patient openid fhirUser user/Practitioner.read user/Patient.read user/Condition.read user/Observation.read patient/Patient.read patient/AllergyIntolerance.read patient/Condition.read patient/MedicationRequest.read patient/Immunization.read patient/Observation.read",
+      // Population mode requests only cohort resources. The alternative retains
+      // the original patient-specific scopes without widening population access.
+      scope: scope,
       // Must be this app's index.html. fhir-client turns the relative URL
       // into the full GitHub Pages URL before sending it.
       redirectUri: "index.html",
