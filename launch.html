@@ -17,14 +17,24 @@
   <p id="mode-note" role="status"></p>
   <p>Only use fictional sandbox records. Do not connect this educational prototype to real patient data.</p>
   <p id="error" role="alert"></p>
-  <p><a href="./index.html" id="back">Return to the fictional dashboard</a></p>
+  <p><a href="./index.html?entry=signin" id="back">Return to sign-in options</a></p>
 </main>
 <script>
   (function () {
     var query = new URLSearchParams(location.search);
     var ehrLaunch = query.has("iss") && query.has("launch");
-    var patientLaunch = query.get("mode") === "patient" || ehrLaunch;
-    var mode = ehrLaunch ? "ehr" : patientLaunch ? "patient" : "population";
+    var mode = "ehr-clinician";
+    // Public demo: use the launch context produced by the SMART Launcher UI
+    // with Provider EHR Launch, R4 and no preselected practitioner or patient.
+    // This is a simulator configuration, not a production EHR launch token.
+    var demoLaunch = "WzAsIiIsIiIsIkFVVE8iLDAsMCwwLCIiLCIiLCIiLCIiLCIiLCIiLCIiLDAsMSwiIl0";
+    if (!query.has("iss") && !query.has("launch")) {
+      var simulated = new URL(location.href);
+      simulated.searchParams.set("iss", "https://launch.smarthealthit.org/v/r4/fhir");
+      simulated.searchParams.set("launch", demoLaunch);
+      location.replace(simulated.href);
+      return;
+    }
     var marker = "equimetrics.launchMode";
     function fail(error) {
       try { sessionStorage.removeItem(marker); } catch (_) {}
@@ -32,16 +42,10 @@
       document.getElementById("error").textContent = (error && error.message) || String(error);
     }
     document.getElementById("back").addEventListener("click", function () { try { sessionStorage.removeItem(marker); } catch (_) {} });
-    document.getElementById("mode-note").textContent = patientLaunch
-      ? "Choose a sandbox patient. EquiMetrics will load that authorized patient independently of population data."
-      : "Sign in as a sandbox clinician. EquiMetrics will retrieve only the explicitly linked practitioner cohort.";
+    document.getElementById("mode-note").textContent = "Sign in as a sandbox practitioner. After SMART authorization, EquiMetrics will display the synthetic population dashboard.";
+    if (!ehrLaunch || !query.get("launch") || !query.get("iss")) { fail(new Error("The EHR launch requires both issuer and launch context.")); return; }
     if (!window.FHIR || !window.FHIR.oauth2) { fail(new Error("The SMART client could not load. Check network availability and try again.")); return; }
-    // Use the existing SMART Health IT R4 launcher. Patient standalone uses the
-    // original starter's patient launch type (3); clinician standalone uses 2.
-    var launchOptions = [patientLaunch ? 3 : 2, "", "", "AUTO", 0, 0, 0, "", "", "", "", "", "", 0, 1, ""];
-    var defaultIssuer = "https://launch.smarthealthit.org/v/r4/sim/"
-      + btoa(JSON.stringify(launchOptions)).replace(/=+$/g, "").replace(/\+/g, "-").replace(/\//g, "_") + "/fhir";
-    // An externally launched SMART session must come from the existing test sandbox only.
+    // Externally supplied SMART launches must use the designated test sandbox.
     var supplied = query.get("iss");
     if (supplied) {
       try {
@@ -49,15 +53,11 @@
         if (issuer.origin !== "https://launch.smarthealthit.org" || !/^\/v\/r4\/(sim\/[A-Za-z0-9_-]+\/)?fhir\/?$/.test(issuer.pathname) || issuer.search || issuer.hash || issuer.username || issuer.password) throw new Error("Only the SMART Health IT R4 sandbox is permitted.");
       } catch (error) { fail(error); return; }
     }
-    if (query.has("launch") && !supplied) { fail(new Error("The EHR launch is missing its issuer.")); return; }
-    var patientScopes = "openid fhirUser patient/Patient.read patient/Condition.read patient/Observation.read patient/AllergyIntolerance.read patient/MedicationRequest.read patient/Immunization.read patient/Encounter.read";
     var options = {
       clientId: "my_web_app",
-      scope: patientLaunch ? (ehrLaunch ? "launch " : "launch/patient ") + patientScopes
-        : "openid fhirUser user/Practitioner.read user/Patient.read user/Condition.read user/Observation.read",
+      scope: "launch openid fhirUser user/Practitioner.read",
       redirectUri: new URL("./index.html",location.href).href
     };
-    if (!ehrLaunch) options.iss = supplied || defaultIssuer;
     try { sessionStorage.setItem(marker,mode); } catch (_) { fail(new Error("Browser session storage is unavailable.")); return; }
     Promise.resolve().then(function () { return window.FHIR.oauth2.authorize(options); }).catch(fail);
   })();
