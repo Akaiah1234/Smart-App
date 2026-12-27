@@ -55,8 +55,8 @@
       background: var(--white);
       box-shadow: var(--shadow);
     }
-    #signed-out h1 { margin: 0; color: var(--navy); font-size: clamp(1.8rem, 5vw, 2.65rem); line-height: 1.15; }
-    #signed-out h2 { margin: .8rem 0 0; color: var(--green); font-size: clamp(1.05rem, 2.7vw, 1.35rem); }
+    #signed-out h1 { margin: 0; color: var(--green); font-size: clamp(1.8rem, 5vw, 2.65rem); line-height: 1.15; }
+    #signed-out h2 { margin: .8rem 0 0; color: var(--navy); font-size: clamp(1.05rem, 2.7vw, 1.35rem); }
     #signed-out p { max-width: 38rem; margin: 1rem 0 0; color: var(--muted); }
     #signed-out ul { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin: 1.75rem 0 0; padding: 0; list-style: none; }
     .sign-in-button {
@@ -64,10 +64,11 @@
       align-items: center;
       justify-content: center;
       min-height: 3rem;
+      min-width: 9rem;
       padding: .75rem 1.25rem;
       border-radius: .6rem;
       color: white;
-      background: var(--navy);
+      background: var(--green);
       font-weight: 700;
       text-decoration: none;
       transition: background-color .15s ease, transform .15s ease;
@@ -85,7 +86,7 @@
     }
     .demo-button:hover { background: var(--green-pale); }
     #signed-out a:focus-visible { outline: 3px solid #48a997; outline-offset: 3px; }
-    #signed-out li:last-child a { color: var(--navy); }
+    #signed-out .sign-in-button, #signed-out .sign-in-button:visited { color: var(--white); }
     section { margin-top: 1.5rem; }
     h2 { font-size: 1.1rem; margin-bottom: 0.3rem; }
     ul { margin: 0.2rem 0 0; padding-left: 1.2rem; }
@@ -315,11 +316,10 @@
 
     <section id="signed-out" hidden>
       <h1>EquiMetrics</h1>
-      <h2>Clinical Outcomes and Patient Progress Dashboard</h2>
-      <p>Sign in as a test clinician through the SMART EHR simulator. The dashboard illustrates clinical outcomes and population health using synthetic patient data.</p>
-      <p id="auth-status" role="status">Start a provider EHR launch to continue.</p>
+      <h2>Clinical Outcomes &amp; Population Health</h2>
+      <p id="auth-status" role="status" hidden></p>
       <ul>
-        <li><a class="sign-in-button" href="./launch.html?v=clinical-context-1">Clinician SMART sign-in</a></li>
+        <li><a class="sign-in-button" href="./launch.html?v=clinical-context-1">Sign in</a></li>
       </ul>
     </section>
 
@@ -558,7 +558,8 @@
       document.getElementById("analytics-dashboard").hidden = true;
       document.getElementById("record").hidden = true;
       document.getElementById("signed-out").hidden = false;
-      document.getElementById("auth-status").textContent = message + " No patient records are displayed. Try clinician sign-in again.";
+      document.getElementById("auth-status").hidden = false;
+      document.getElementById("auth-status").textContent = message + " Try signing in again.";
     }
     function loadSmartLibrary() {
       if (window.FHIR && window.FHIR.oauth2) return Promise.resolve(window.FHIR);
@@ -575,6 +576,7 @@
         clearLaunchMarker();
         activeMode = "signed-out";
         document.getElementById("signed-out").hidden = false;
+        document.getElementById("auth-status").hidden = true;
         return;
       }
       if (params.has("error")) {
@@ -593,7 +595,8 @@
         return;
       }
       document.getElementById("signed-out").hidden = false;
-      document.getElementById("auth-status").textContent = "Completing clinician SMART authorization…";
+      document.getElementById("auth-status").hidden = false;
+      document.getElementById("auth-status").textContent = "Signing in…";
       var timeout;
       Promise.race([
         loadSmartLibrary().then(function (FHIR) { return FHIR.oauth2.ready(); }),
