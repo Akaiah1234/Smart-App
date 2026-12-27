@@ -9,7 +9,7 @@
 1. Open [the deployed application](https://akaiah1234.github.io/Smart-App/) in a fresh browser window (or an incognito/private window).
 2. The app starts the SMART Health IT R4 simulator in **Provider EHR Launch** mode. Its public launch configuration preselects one fictional patient, but leaves the practitioner selection open. Select a test practitioner and complete the simulator's sign-in and consent prompts. This is a demonstration login; never enter a real EHR password or real patient information.
 3. After authorization, the simulator redirects back to the application. A successful clinician sign-in should display the Clinical Outcomes & Population Health dashboard, including the clinician connection status.
-4. Explore the 250-patient generated synthetic population using disease, reporting period and demographic filters. The outcome selector initially reads **Select an outcome measure**; choose a measurement to display its trend, coverage and demographic outcomes. Before selection, disease prevalence and the patient directory remain available. Choose a trend to filter the longitudinal chart, trend counts, demographic comparisons and generated patient list. The filter displays the number of matching eligible patients; select All trends to restore the eligible cohort, or clear the outcome measure to browse all patients matching other filters. Search the directory and open an individual record.
+4. Explore the 250-patient generated synthetic population using disease, reporting period and demographic filters. The outcome selector initially reads **Select an outcome measure**; choose a measurement to display its trend, coverage and demographic outcomes. Before selection, disease prevalence and the patient directory remain available. Choose a trend to filter the longitudinal chart, trend counts, demographic comparisons and generated patient list. The filter displays the number of matching eligible patients; select All trends to restore the eligible cohort, or clear the outcome measure to browse all patients matching other filters. Search the directory by fictional patient name or ID and open an individual record.
 5. Scroll to the **Patient directory (250)**. The authorized sandbox patient appears first in the same directory with the label **FHIR sandbox · synthetic**, when retrieval succeeds. Click **Open record** to view the returned patient identity, conditions, observations, medication requests, allergies, encounters and immunizations in the same record layout. This one sandbox patient is outside the 250 generated records and population filters/counts. A missing context, denied request, or empty/partial result is labelled instead of being replaced by generated data.
 
 The default homepage starts the launcher automatically. No application secret or manual server entry is required. If starting from the [SMART Health IT Launcher](https://launch.smarthealthit.org/), choose Provider EHR Launch, FHIR R4, and one fictional patient (to avoid the patient picker); leave the practitioner unselected, and enter the following public launch URL:
@@ -43,7 +43,7 @@ The starter application focused on a patient-facing individual record and sharin
 | Individual records | Synthetic diagnoses, measurements, trends, results, care history and expandable additional sections. |
 | Authorized sandbox record | Demographics, conditions, observations and available additional clinical records from a single authorized launch patient. Uses the existing patient-directory and individual-record views, but is excluded from population measures. |
 
-The population contains 250 locally generated fictional adult patients in five mutually exclusive cohorts. This simplified cohort design does not represent actual disease prevalence or the possibility of multiple coexisting conditions in real healthcare populations.
+The population contains 250 locally generated fictional adult patients in five mutually exclusive cohorts. Each has a unique, deterministic fictional name for realistic search and record review; names are generated locally and do not identify actual patients. This simplified cohort design does not represent actual disease prevalence or the possibility of multiple coexisting conditions in real healthcare populations.
 
 | Condition | Patients | Example outcome measures |
 | --- | ---: | --- |
@@ -182,7 +182,7 @@ A future production implementation would need validated analytical definitions, 
 ## Author
 
 **Akaiah Daniels**  
-B.S. Health Informatics student  
+B.S. Health Informatics and Information Management student  
 University of Central Florida
 
 Developed as part of an HL7 FHIR educational program.

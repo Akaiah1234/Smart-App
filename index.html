@@ -422,7 +422,7 @@
 
       <section class="analysis-panel patient-list-panel">
         <h2 id="patient-list-heading">Synthetic patient records</h2>
-        <p class="panel-description">Search and filter the generated population records. With an outcome selected, only eligible generated patients appear. A retrieved sandbox patient, when authorized, remains pinned separately in the directory and is excluded from the population filters and calculations.</p>
+        <p class="panel-description">Search and filter the generated population records by fictional name or ID. All generated names and clinical records are fictional. With an outcome selected, only eligible generated patients appear. A retrieved sandbox patient, when authorized, remains pinned separately in the directory and is excluded from the population filters and calculations.</p>
         <p id="ehr-directory-status" class="data-state" role="status" aria-live="polite"></p>
         <div class="directory-toolbar"><label for="patient-search">Patient name or ID</label><input id="patient-search" type="search" placeholder="Search patients" autocomplete="off"></div>
         <div class="table-scroll">
@@ -1559,7 +1559,7 @@
           resourceType: "Patient",
           id: id,
           active: true,
-          name: [{ use: "usual", text: "Synthetic Patient " + String(index + 1).padStart(3, "0") }],
+          name: [fictionalPatientName(index, gender)],
           gender: gender,
           birthDate: birthYear + "-" + String(birthMonth + 1).padStart(2, "0") + "-" + String(birthDay).padStart(2, "0"),
           extension: [
@@ -2184,6 +2184,19 @@
       }
       if (resource.valueString) return name + ": " + resource.valueString;
       return name;
+    }
+
+    // Deterministic fictional names: no additional random draws, so demographic
+    // and clinical data, FHIR patient IDs and linked resources remain unchanged.
+    function fictionalPatientName(index, gender) {
+      var female = ["Amelia","Jasmine","Olivia","Maya","Isabel","Sofia","Nia","Gabriela","Hannah","Naomi","Camila","Leila","Nora","Elena","Ariana","Zoe","Victoria","Aaliyah","Lydia","Priya","Grace","Evelyn","Alina","Natalie","Sienna","Mia","Abigail","Anika","Noelle","Fatima","Chloe","Kiara"];
+      var male = ["Daniel","Marcus","Ethan","Julian","Isaac","Mateo","Noah","Elijah","Adrian","Benjamin","Andre","Sebastian","Liam","Gabriel","Malik","Omar","Nathan","David","Caleb","Aaron","Victor","Lucas","Josiah","Darius","Anthony","Samuel","Nicolas","Zain","Javier","Henry","Miles","Leo"];
+      var neutral = ["Alex","Jordan","Taylor","Cameron","Casey","Morgan","Avery","Riley","Jamie","Parker","Sage","Rowan","Robin","Quinn","Drew","Hayden","Charlie","Jesse","Reese","Devon","Ellis","Emery","Finley","Harper","Kai","Kendall","Logan","Micah","Peyton","Remy","Rory","Skyler"];
+      var families = ["Bennett","Carter","Reed","Brooks","Hayes","Morales","Nguyen","Patel","Foster","Mendoza","Walker","Ortiz","Kim","Ellis","Bailey","Santos","Price","Harris","Chen","Ramirez","Coleman","Mitchell","Diaz","Shah","Pierce","James","Sullivan","Rivera","Johnson","Wright","Ross"];
+      var names = gender === "female" ? female : gender === "male" ? male : neutral;
+      var given = names[(index * 7 + 5) % names.length];
+      var family = families[(index * 11 + 3) % families.length];
+      return {use:"usual", given:[given], family:family, text:given + " " + family};
     }
 
     function formatName(patient) {
