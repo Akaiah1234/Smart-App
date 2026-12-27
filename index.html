@@ -223,6 +223,7 @@
       font:inherit;
       font-size:.88rem;
     }
+    .trend-filter-status { grid-column:1/-1; margin:0; color:var(--muted); font-size:.8rem; }
     .analysis-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; }
     .analysis-panel { min-width:0; padding:1.15rem; }
     .patient-list-panel { margin-top:1rem; }
@@ -232,6 +233,7 @@
     .indicator-label { margin:1rem 0 0; color:var(--navy); font-size:.8rem; font-weight:750; }
     .indicator-definition { margin:0; color:var(--muted); font-size:.78rem; }
     .population-chart { width:100%; min-height:14rem; margin-top:.75rem; }
+    .population-chart:empty { min-height:0; margin-top:0; }
     .population-chart svg { display:block; width:100%; height:auto; }
     .population-chart text { fill:var(--muted); font-family:inherit; font-size:11px; }
     .population-chart circle:focus,.chart-frame circle:focus { stroke:#48a997; stroke-width:3; }
@@ -361,7 +363,7 @@
           <select id="outcome-filter"></select>
         </label>
         <label>Patient trend
-          <select id="trend-filter">
+          <select id="trend-filter" aria-describedby="trend-filter-status">
             <option value="all">All trends</option>
             <option value="declining">Declining</option>
             <option value="improving">Improving</option>
@@ -370,6 +372,7 @@
             <option value="insufficient">Insufficient data</option>
           </select>
         </label>
+        <p id="trend-filter-status" class="trend-filter-status" role="status" aria-live="polite">Select an outcome measure to filter by patient trend.</p>
       </div>
 
       <div class="analysis-grid">
@@ -395,7 +398,7 @@
 
         <section class="analysis-panel">
           <h2>Clinical performance &amp; quality indicators</h2>
-          <p class="panel-description">Monitoring coverage and documentation gaps for the selected condition-specific measure; this is not a validated care-quality measure.</p>
+          <p class="panel-description">Monitoring coverage and documentation gaps for the full eligible cohort, independent of the patient trend filter. Not a validated care-quality measure.</p>
           <p class="indicator-label">Monitoring-data coverage</p>
           <p id="quality-value" class="indicator-value">Not available</p>
           <p id="quality-definition" class="indicator-definition">Numerator and denominator will be shown when data is available.</p>
@@ -406,7 +409,7 @@
 
         <section class="analysis-panel">
           <h2>Health equity &amp; demographic outcomes</h2>
-          <p class="panel-description">Compare recorded outcomes across all available groups for the selected disease; group filter does not collapse this comparison.</p>
+          <p class="panel-description">Compare recorded outcomes across demographic groups for the selected disease, measure and patient trend. The demographic group filter does not collapse this comparison.</p>
           <div class="table-scroll">
             <table class="analysis-table">
               <thead><tr><th scope="col">Group</th><th scope="col">Patients with data</th><th scope="col">Median latest value</th></tr></thead>
@@ -419,7 +422,7 @@
 
       <section class="analysis-panel patient-list-panel">
         <h2 id="patient-list-heading">Synthetic patient records</h2>
-        <p class="panel-description">Search and filter the generated population records. A retrieved sandbox patient, when authorized, appears separately in the same directory and is excluded from the 250-patient calculations.</p>
+        <p class="panel-description">Search and filter the generated population records. With an outcome selected, only eligible generated patients appear. A retrieved sandbox patient, when authorized, remains pinned separately in the directory and is excluded from the population filters and calculations.</p>
         <p id="ehr-directory-status" class="data-state" role="status" aria-live="polite"></p>
         <div class="directory-toolbar"><label for="patient-search">Patient name or ID</label><input id="patient-search" type="search" placeholder="Search patients" autocomplete="off"></div>
         <div class="table-scroll">
@@ -1069,6 +1072,14 @@
       });
     }
 
+    function selectedTrend() {
+      return document.getElementById("trend-filter").value || "all";
+    }
+
+    function matchesSelectedTrend(patient, definition) {
+      return selectedTrend() === "all" || classifyPatientTrend(patient, definition) === selectedTrend();
+    }
+
     function renderAnalytics() {
       var trendFilter = document.getElementById("trend-filter");
       trendFilter.disabled = !selectedOutcome();
@@ -1145,7 +1156,9 @@
       var status = document.getElementById("outcome-status");
       chart.textContent = "";
       document.getElementById("trend-summary").textContent = "";
+      var filterStatus = document.getElementById("trend-filter-status");
       if (!definition) {
+        filterStatus.textContent = "Select an outcome measure to filter by patient trend.";
         document.getElementById("outcome-definition").textContent = "Select an outcome measure to view its clinical trends.";
         status.textContent = "Choose a measurement above to display its results.";
         document.getElementById("quality-value").textContent = "—";
@@ -1155,60 +1168,77 @@
         return;
       }
       if (!cohort.length) {
+        filterStatus.textContent = "No eligible patients for the selected outcome measure and cohort.";
         document.getElementById("outcome-definition").textContent = definition.label + " (" + definition.unit + ")";
         status.textContent = "Not available: no eligible patients.";
         setQualityUnavailable();
         return;
       }
 
-      var readingsByPatient = cohort.map(function (patient) {
-        return { patient: patient, points: patientOutcomePoints(patient, definition) };
+      var allReadings = cohort.map(function (patient) {
+        var points = patientOutcomePoints(patient, definition);
+        return { patient: patient, points: points, trend: classifyPoints(points, definition) };
+      });
+      var trendFilter = selectedTrend();
+      var readingsByPatient = allReadings.filter(function (entry) {
+        return trendFilter === "all" || entry.trend === trendFilter;
       });
       var patientsWithData = readingsByPatient.filter(function (entry) { return entry.points.length > 0; });
+      var allPatientsWithData = allReadings.filter(function (entry) { return entry.points.length > 0; });
+      var neutral = !definition.direction || definition.direction === "neutral";
+      var unavailableTrend = (neutral && (trendFilter === "improving" || trendFilter === "declining"))
+        || (!neutral && trendFilter === "changing");
+      filterStatus.textContent = (trendFilter === "all" ? "All trends" : trendLabel(trendFilter)) + " · "
+        + readingsByPatient.length + " of " + cohort.length + " eligible patients for " + definition.label
+        + ". " + (unavailableTrend ? (neutral ? "This measure has no favorable direction; use Stable or Changing (neutral)." : "Changing (neutral) applies only to measures without a favorable direction.") : "Outcome results and generated patient records reflect this selection. Demographic comparisons apply the trend across groups; prevalence and coverage are independent of trend.");
       document.getElementById("outcome-definition").textContent =
         "Monthly median of the latest " + definition.label.toLowerCase()
         + " reading per patient, in " + definition.unit
-        + ". Numerator: patients with a dated reading; denominator: eligible patients for the selected measure and cohort.";
+        + ". " + (trendFilter === "all" ? "All eligible trends." : trendLabel(trendFilter) + " subgroup only.");
       var trends = readingsByPatient.reduce(function (counts, entry) {
-        var trend = classifyPatientTrend(entry.patient, definition);
+        var trend = entry.trend;
         counts[trend] = (counts[trend] || 0) + 1;
         return counts;
       }, {});
       ["improving","stable","declining","changing","insufficient","not-applicable"].forEach(function (name) {
-        if ((name === "changing" || name === "not-applicable") && !trends[name]) return;
+        if (trendFilter !== "all" && name !== trendFilter) return;
+        if (trendFilter === "all" && ((name === "changing" || name === "not-applicable") && !trends[name])) return;
         var pill = document.createElement("span");
         pill.className = "trend-pill trend-" + name;
         pill.textContent = trendLabel(name) + " " + (trends[name] || 0);
         document.getElementById("trend-summary").appendChild(pill);
       });
-      if (!patientsWithData.length) {
-        status.textContent = "Not available: no compatible, dated observations for " + definition.label + " in this cohort and period.";
+      if (!readingsByPatient.length) {
+        status.textContent = "No patients match the " + trendLabel(trendFilter).toLowerCase() + " trend for this measure and reporting period.";
+      } else if (!patientsWithData.length) {
+        status.textContent = "Not available: no compatible, dated observations for " + definition.label + " in this subgroup and period.";
       } else {
         var points = monthlyMedian(readingsByPatient, definition);
         if (points.length < 2) {
           status.textContent = "Insufficient historical data: at least two dated months are needed for a trend.";
         } else {
           drawLineChart(chart, definition.label + " monthly median", definition.unit, points);
-          status.textContent = "Patients with data: " + patientsWithData.length + "/" + cohort.length
-            + ". Directional trends compare median first and latest three readings; change threshold: "
-            + formatNumber(definition.threshold || 0) + " " + definition.unit + ". This is not a clinical judgment.";
+          status.textContent = "Patients with data: " + patientsWithData.length + "/" + readingsByPatient.length
+            + ". Trends compare the medians of the first and latest three readings; at least four readings are needed. "
+            + (definition.threshold ? "Change threshold: " + formatNumber(definition.threshold) + " " + definition.unit + ". " : "Change threshold depends on the baseline value. ")
+            + "This is not a clinical judgment.";
         }
       }
 
       var denominator = cohort.length;
-      var gaps = denominator - patientsWithData.length;
+      var gaps = denominator - allPatientsWithData.length;
       document.getElementById("quality-value").textContent =
-        patientsWithData.length + "/" + denominator + " (" + (100 * patientsWithData.length / denominator).toFixed(1) + "%)";
+        allPatientsWithData.length + "/" + denominator + " (" + (100 * allPatientsWithData.length / denominator).toFixed(1) + "%)";
       document.getElementById("quality-definition").textContent =
         "Documentation coverage. Numerator: eligible patients with ≥1 compatible, dated "
         + definition.label + " observation in period. Denominator: " + denominator
-        + " patients eligible for this measure within the selected filters. Not a guideline-based quality measure.";
+        + " patients eligible for this measure, disease and demographic group, before trend filtering. Not a guideline-based quality measure.";
       document.getElementById("care-gap-value").textContent =
         gaps + "/" + denominator + " (" + (100 * gaps / denominator).toFixed(1) + "%)";
       document.getElementById("care-gap-definition").textContent =
         "Potential documentation gap only. Numerator: eligible patients without a compatible dated "
         + definition.label + " observation in period. Denominator: " + denominator
-        + " patients in the selected condition and demographic cohort. Missing documentation does not prove care was missed.";
+        + " eligible patients before trend filtering. Missing documentation does not prove care was missed.";
     }
 
     function setQualityUnavailable() {
@@ -1295,6 +1325,7 @@
           return definition.conditionKeys.some(function (key) { return patientHasCondition(patient, key); });
         });
       }
+      cohort = cohort.filter(function (patient) { return matchesSelectedTrend(patient, definition); });
       var groups = {};
       cohort.forEach(function (patient) {
         var group = demographicValue(patient, dimension);
@@ -1306,8 +1337,8 @@
 
       var names = Object.keys(groups).sort();
       if (!names.length || !definition) {
-        appendDataMessage(body, 3, "Not available: no matching cohort or demographic values.");
-        document.getElementById("equity-status").textContent = "No comparable demographic outcome data are available.";
+        appendDataMessage(body, 3, "No patients match the selected disease, measure and trend.");
+        document.getElementById("equity-status").textContent = "No comparable demographic outcome data are available for this selection.";
         return;
       }
       if (names.every(function (name) { return groups[name].values.length === 0; })) {
@@ -1327,7 +1358,7 @@
         body.appendChild(row);
       });
       document.getElementById("equity-status").textContent =
-        "Median latest " + definition.label.toLowerCase() + " among patients with data; patients with data / patients in each group. Small or incomplete groups may be unstable.";
+        "Median latest " + definition.label.toLowerCase() + " for " + (selectedTrend() === "all" ? "all eligible trends" : trendLabel(selectedTrend()).toLowerCase() + " patients") + "; patients with data / patients in each group. Small or incomplete groups may be unstable.";
     }
 
     function trendLabel(trend) {
@@ -1339,8 +1370,8 @@
       var definition = selectedOutcome();
       var trendFilter = document.getElementById("trend-filter").value;
       var term = document.getElementById("patient-search").value.trim().toLowerCase();
-      var patients = selectedCohort().filter(function (patient) {
-        return (trendFilter === "all" || classifyPatientTrend(patient, definition) === trendFilter)
+      var patients = outcomeCohort(definition).filter(function (patient) {
+        return matchesSelectedTrend(patient, definition)
           && (!term || (formatName(patient) + " " + patient.id).toLowerCase().includes(term));
       });
       var pages = Math.max(1, Math.ceil(patients.length / PAGE_SIZE));
@@ -1350,9 +1381,9 @@
       document.getElementById("page-prev").disabled = pageNumber <= 1;
       document.getElementById("page-next").disabled = pageNumber >= pages;
       if (!patients.length) {
-        appendDataMessage(body, 6, trendFilter === "declining"
-          ? "No patients have a declining compatible trend in this selection and reporting period."
-          : "No patients match the selected disease and demographic filters.");
+        appendDataMessage(body, 6, trendFilter !== "all"
+          ? "No generated patients match the " + trendLabel(trendFilter).toLowerCase() + " trend, filters and search in this reporting period."
+          : "No patients match the selected filters and search.");
         return;
       }
       patients.slice(offset, offset + PAGE_SIZE).forEach(function (patient) {
