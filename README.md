@@ -182,7 +182,7 @@ A future production implementation would need validated analytical definitions, 
 ## Author
 
 **Akaiah Daniels**  
-B.S. Health Informatics and Information Management student  
+B.S. Health Informatics student  
 University of Central Florida
 
 Developed as part of an HL7 FHIR educational program.
