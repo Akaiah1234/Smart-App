@@ -25,9 +25,11 @@
     var ehrLaunch = query.has("iss") && query.has("launch");
     var mode = "ehr-clinician";
     // Public demo: use the launch context produced by the SMART Launcher UI
-    // with Provider EHR Launch, R4 and no preselected practitioner or patient.
+    // with Provider EHR Launch, R4, one fictional preselected patient and no
+    // preselected practitioner. This skips the patient picker without bypassing
+    // clinician authentication. The selected patient is not used by the dashboard.
     // This is a simulator configuration, not a production EHR launch token.
-    var demoLaunch = "WzAsIiIsIiIsIkFVVE8iLDAsMCwwLCIiLCIiLCIiLCIiLCIiLCIiLCIiLDAsMSwiIl0";
+    var demoLaunch = "WzAsIjJjZGE1YWFkLWU0MDktNDA3MC05YTE1LWUxYzM1YzQ2ZWQ1YSIsIiIsIkFVVE8iLDAsMCwwLCIiLCIiLCIiLCIiLCIiLCIiLCIiLDAsMSwiIl0";
     if (!query.has("iss") && !query.has("launch")) {
       var simulated = new URL(location.href);
       simulated.searchParams.set("iss", "https://launch.smarthealthit.org/v/r4/fhir");

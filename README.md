@@ -13,7 +13,7 @@ As a Health Informatics and Information Management student at the University of 
 ## How to use the application
 
 1. Open the published EquiMetrics link in a fresh browser window. It starts the SMART Health IT R4 simulator using **Provider EHR Launch**, not a standalone patient launch.
-2. Complete the simulated clinician sign-in and authorization. The simulator may ask the clinician to choose a patient; the selected sandbox patient does not become part of the analytics dataset.
+2. Complete the simulated clinician sign-in and authorization. The public entry preselects a fictional EHR-context patient so the clinician is not asked to select one. The clinician still signs in, and the preselected patient is not used in the analytics dataset. Other simulator configurations may ask for patient selection.
 3. EquiMetrics checks the clinician's SMART access token and Practitioner identity, then attempts a read-only FHIR Practitioner request. The dashboard identifies whether that read was verified.
 4. Explore the single synthetic population dashboard. Choose a condition, outcome measure, reporting period, demographic comparison and demographic group. Search the patient directory and open an individual synthetic patient record.
 
@@ -98,9 +98,9 @@ The application uses HTML, CSS, vanilla JavaScript, SVG charts, and the SMART FH
 
 Deploy from `main`, repository root, in GitHub Pages. Open the published URL in a fresh browser window to check public access. For local preview, serve the repository on a loopback-only HTTP server (e.g., `python3 -m http.server 8765 --bind 127.0.0.1`); use the published application to verify the sandbox callback.
 
-The updated code was tested locally with JavaScript syntax checks and simulated DOM/FHIR clients: default EHR launch redirect, clinician SMART callback, token and identity checks, Practitioner read, failed authorization and sign-out, all five cohort counts, four demographic dimensions, patient search and pagination, patient record navigation and neutral weight trends. These simulations do not establish a successful end-to-end sandbox login; the published application should be tested in the SMART Launcher.
+The updated code was tested locally with JavaScript syntax checks and simulated DOM/FHIR clients: default EHR launch redirect, clinician SMART callback, token and identity checks, Practitioner read, failed authorization and sign-out, all five cohort counts, four demographic dimensions, patient search and pagination, patient record navigation and neutral weight trends. The published application was also tested in the SMART Health IT simulator with a single fictional patient preselected: practitioner login, FHIR Practitioner retrieval, direct dashboard return without the patient picker, and opening an individual synthetic record all succeeded.
 
-To initiate a launch directly from the official simulator, select Provider EHR Launch, FHIR R4, leave the provider selection empty, and use the app launch URL `https://akaiah1234.github.io/Smart-App/launch.html`.
+To initiate a launch directly from the official simulator, select Provider EHR Launch, FHIR R4, leave the provider selection empty, select one fictional patient to avoid the patient picker, and use the app launch URL `https://akaiah1234.github.io/Smart-App/launch.html`.
 
 ## Privacy, limitations and responsible use
 
