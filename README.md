@@ -10,7 +10,7 @@
 2. The app starts the SMART Health IT R4 simulator in **Provider EHR Launch** mode. Its public launch configuration preselects one fictional patient, but leaves the practitioner selection open. Select a test practitioner and complete the simulator's sign-in and consent prompts. This is a demonstration login; never enter a real EHR password or real patient information.
 3. After authorization, the simulator redirects back to the application. A successful clinician sign-in should display the Clinical Outcomes & Population Health dashboard, including the clinician connection status.
 4. Explore the 250-patient generated synthetic population using disease, reporting period and demographic filters. The outcome selector initially reads **Select an outcome measure**; choose a measurement to display its trend, coverage and demographic outcomes. Before selection, disease prevalence and the patient directory remain available. Search the directory and open an individual record.
-5. Scroll to the **Patient directory (250)**. The authorized sandbox patient appears first in the same directory with the label **FHIR sandbox · synthetic**, when retrieval succeeds. Click **Open record** to view the returned patient identity, conditions and observations in the same record layout. This one sandbox patient is outside the 250 generated records and population filters/counts. A missing context, denied request, or empty/partial result is labelled instead of being replaced by generated data.
+5. Scroll to the **Patient directory (250)**. The authorized sandbox patient appears first in the same directory with the label **FHIR sandbox · synthetic**, when retrieval succeeds. Click **Open record** to view the returned patient identity, conditions, observations, medication requests, allergies, encounters and immunizations in the same record layout. This one sandbox patient is outside the 250 generated records and population filters/counts. A missing context, denied request, or empty/partial result is labelled instead of being replaced by generated data.
 
 The default homepage starts the launcher automatically. No application secret or manual server entry is required. If starting from the [SMART Health IT Launcher](https://launch.smarthealthit.org/), choose Provider EHR Launch, FHIR R4, and one fictional patient (to avoid the patient picker); leave the practitioner unselected, and enter the following public launch URL:
 
@@ -21,7 +21,7 @@ The default homepage starts the launcher automatically. No application secret or
 | FHIR sandbox base URL (issuer) | https://launch.smarthealthit.org/v/r4/fhir (simulator may provide a context-specific R4 URL) |
 | Public sample client ID | `my_web_app` |
 | OAuth redirect URI | https://akaiah1234.github.io/Smart-App/index.html |
-| Requested SMART scopes | `launch openid fhirUser user/Practitioner.read patient/Patient.read patient/Condition.read patient/Observation.read` |
+| Requested SMART scopes | `launch openid fhirUser user/Practitioner.read patient/Patient.read patient/Condition.read patient/Observation.read patient/MedicationRequest.read patient/AllergyIntolerance.read patient/Encounter.read patient/Immunization.read` |
 
 Only the designated test sandbox is allowed by the launch configuration. A production EHR connection is not supported.
 
@@ -41,7 +41,7 @@ The starter application focused on a patient-facing individual record and sharin
 | Health equity | Median latest recorded values and counts across age, administrative gender, race and ethnicity. |
 | Patient directory | Ten records per page, search by name/ID and trend filtering. |
 | Individual records | Synthetic diagnoses, measurements, trends, results, care history and expandable additional sections. |
-| Authorized sandbox record | Demographics, conditions and observations from a single authorized launch patient. Uses the existing patient-directory and individual-record views, but is excluded from population measures. |
+| Authorized sandbox record | Demographics, conditions, observations and available additional clinical records from a single authorized launch patient. Uses the existing patient-directory and individual-record views, but is excluded from population measures. |
 
 The population contains 250 locally generated fictional adult patients in five mutually exclusive cohorts. This simplified cohort design does not represent actual disease prevalence or the possibility of multiple coexisting conditions in real healthcare populations.
 
@@ -64,16 +64,20 @@ EquiMetrics uses the SMART Health IT R4 sandbox and the SMART FHIR JavaScript cl
 | Patient | `Patient/{patientId}` | Displays the name, ID, age calculated from birth date, gender and birth date of the authorized launch patient. |
 | Condition | `Condition?patient={patientId}&_count=50` | Displays the diagnoses and recorded statuses returned for that patient. |
 | Observation | `Observation?patient={patientId}&_count=50` | Displays measured values, components, units, dates and statuses returned for that patient. |
+| MedicationRequest | `MedicationRequest?patient={patientId}&_count=50` | Displays returned medication orders, statuses and recorded dates; orders do not prove adherence. |
+| AllergyIntolerance | `AllergyIntolerance?patient={patientId}&_count=50` | Displays returned allergy/intolerance entries and recorded statuses. |
+| Encounter | `Encounter?patient={patientId}&_count=50` | Displays returned care encounters, statuses and periods. |
+| Immunization | `Immunization?patient={patientId}&_count=50` | Displays returned vaccine records with statuses and dates, including not-done entries when returned. |
 
-The response to a patient read is a Patient resource. The searches return FHIR search Bundles; the app extracts resources from their entries and checks each Condition and Observation's subject reference against the authorized Patient ID. It displays only matching resources. The patient ID comes from the SMART client's launch context, not from the local synthetic population or a hard-coded ID used for API requests. An unavailable or inconsistent patient context results in no patient requests.
+The response to a patient read is a Patient resource. The searches return FHIR search Bundles; the app extracts resources from their entries and checks the subject reference of Condition, Observation, MedicationRequest and Encounter resources and the patient reference of AllergyIntolerance and Immunization resources against the authorized Patient ID. It displays only matching resources. The patient ID comes from the SMART client's launch context, not from the local synthetic population or a hard-coded ID used for API requests. An unavailable or inconsistent patient context results in no patient requests.
 
-The app presents returned clinical information through the existing patient directory and individual record layout, with a sandbox source label. It requests only the first page of up to 50 matches per resource type and indicates additional pages or excluded records. The sandbox record displays valid returned conditions and observations in the existing recent and earlier results tables, preserving observation statuses. Only finalized, amended or corrected compatible observations contribute to measurement cards and trends. Observation rows are ordered by recorded dates within the returned page, not across the entire record. The app is not a comprehensive view of the patient's health history. A Condition/Observation with a nonmatching subject is excluded. Refuted or entered-in-error conditions and cancelled or entered-in-error observations are not displayed.
+The app presents returned clinical information through the existing patient directory and individual record layout, with a sandbox source label. It requests only the first page of up to 50 matches per resource type and indicates additional pages or excluded records. The sandbox record displays valid returned conditions and observations in the existing recent and earlier results tables, preserving observation statuses. Only finalized, amended or corrected compatible observations contribute to measurement cards and trends. Observation rows are ordered by recorded dates within the returned page, not across the entire record. The app is not a comprehensive view of the patient's health history. A resource with a missing or nonmatching patient reference is excluded. Additional clinical sections distinguish empty results from unavailable requests; an empty result does not prove there is no clinical history. Refuted or entered-in-error conditions and cancelled or entered-in-error observations are not displayed.
 
 ### Code to show in the demonstration
 
 - `index.html`: `verifyPractitioner` for the clinician's authorized FHIR read.
 - `ehrPatientId` and `loadEhrPatientContext` for the patient context and Patient read.
-- `searchEhrPatientResources` for patient-specific Condition and Observation searches and Bundle processing.
+- `searchEhrPatientResources` for patient-specific clinical resource searches and Bundle processing; `ehrAdditionalRecords` processes the four additional clinical sections.
 - `renderEhrDirectoryRow`, `showSummary` and `ehrObservationHistory` for rendering the retrieved patient in the common directory and individual record interface.
 - `createSyntheticDataset(250)` for the separate locally generated population.
 
@@ -110,6 +114,10 @@ The application uses `fhirclient` version 3.0.1, loaded from jsDelivr. See `laun
 | `patient/Patient.read` | Read the selected launch patient's demographics. |
 | `patient/Condition.read` | Read the selected launch patient's conditions. |
 | `patient/Observation.read` | Read the selected launch patient's clinical measurements. |
+| `patient/MedicationRequest.read` | Read the selected patient's medication orders. |
+| `patient/AllergyIntolerance.read` | Read the selected patient's recorded allergies/intolerances. |
+| `patient/Encounter.read` | Read the selected patient's encounter history. |
+| `patient/Immunization.read` | Read the selected patient's recorded immunizations. |
 
 These are fine-grained, read-only resource scopes in the simulator's supported SMART scope syntax. Requested permissions are not a guarantee of granted permissions. The authorization server can grant fewer or different scopes; the app uses the granted session, displays unsuccessful requests, and never retries a denied patient read through a broader or unauthenticated endpoint.
 
@@ -120,7 +128,7 @@ These are fine-grained, read-only resource scopes in the simulator's supported S
 3. The authorization server returns an authorization code to the registered callback URL.
 4. The SDK exchanges the code for an access token and provides the authorized client.
 5. The app verifies the Practitioner identity and retrieves the corresponding Practitioner resource.
-6. The app initializes the synthetic dashboard and reads the authorized patient context; the Patient, Condition and Observation requests are made through that same authorized client.
+6. The app initializes the synthetic dashboard and reads the authorized patient context; the Patient and six clinical resource requests are made through that same authorized client.
 
 The app does not ask users for passwords directly or hard-code authorization codes or access tokens. The SMART library handles the protocol; code is available for the reviewer to inspect without revealing session credentials.
 
@@ -160,7 +168,7 @@ EquiMetrics is a clinician-facing application. It does not implement a patient-f
 | `.nojekyll` | GitHub Pages static file delivery. |
 | `README.md` | Reviewer launch instructions and supporting explanations. |
 
-The app uses HTML, CSS, JavaScript, SVG charts and the SMART FHIR client. It is served from the repository root on GitHub Pages. No custom server is required. The earlier published clinician-only workflow was verified with the real SMART sandbox (clinician sign-in, Practitioner read, population dashboard and patient directory). The extended patient-context implementation passed local JavaScript and simulated SMART/FHIR tests for read-only patient-specific requests, resource identity and subject matching, missing/denied results, authorization expiry, sign-out, first-page limits, component values, integrated sandbox patient directory and common record viewer, outcome placeholder/selection, all five population cohorts, and preservation of the 250-patient analytics. Verify the new deployed version with the actual sandbox using the launch instructions above before recording; local mock tests do not establish live sandbox retrieval.
+The app uses HTML, CSS, JavaScript, SVG charts and the SMART FHIR client. It is served from the repository root on GitHub Pages. No custom server is required. The earlier published clinician-only workflow was verified with the real SMART sandbox (clinician sign-in, Practitioner read, population dashboard and patient directory). The authorized sandbox patient was observed in the previously deployed app. The additional four resource requests have not been verified against the live sandbox. The extended patient-context implementation passed local JavaScript and simulated SMART/FHIR tests for read-only patient-specific requests, resource identity and subject matching, missing/denied results, authorization expiry, sign-out, first-page limits, component values, integrated sandbox patient directory and common record viewer, outcome placeholder/selection, all five population cohorts, and preservation of the 250-patient analytics. Use a fresh sign-in after deployment so that the new scopes can be requested. Verify the new deployed version with the actual sandbox using the launch instructions above before recording; local mock tests do not establish live sandbox retrieval.
 
 A future production implementation would need validated analytical definitions, full conformance and security review, appropriate clinical data authorization, comprehensive pagination, coverage and consent handling, and EHR integration testing.
 

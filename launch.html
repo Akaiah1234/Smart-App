@@ -57,7 +57,7 @@
     }
     var options = {
       clientId: "my_web_app",
-      scope: "launch openid fhirUser user/Practitioner.read patient/Patient.read patient/Condition.read patient/Observation.read",
+      scope: "launch openid fhirUser user/Practitioner.read patient/Patient.read patient/Condition.read patient/Observation.read patient/MedicationRequest.read patient/AllergyIntolerance.read patient/Encounter.read patient/Immunization.read",
       redirectUri: new URL("./index.html",location.href).href
     };
     try { sessionStorage.setItem(marker,mode); } catch (_) { fail(new Error("Browser session storage is unavailable.")); return; }

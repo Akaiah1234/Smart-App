@@ -318,7 +318,7 @@
       <h1 id="auth-heading">SMART clinician session</h1>
       <p id="auth-status" role="status"></p>
       <ul id="auth-retry" hidden>
-        <li><a class="sign-in-button" href="./launch.html?v=clinical-context-2">Open practitioner login</a></li>
+        <li><a class="sign-in-button" href="./launch.html?v=clinical-context-3">Open practitioner login</a></li>
       </ul>
     </section>
 
@@ -561,7 +561,7 @@
         return;
       }
       if (params.get("entry") === "signin" && !cameBackFromAuth) {
-        location.replace("./launch.html?v=clinical-context-2");
+        location.replace("./launch.html?v=clinical-context-3");
         return;
       }
       if (params.has("error")) {
@@ -572,7 +572,7 @@
       // External EHR context is forwarded unchanged; this prototype permits only the test sandbox.
       if (!cameBackFromAuth && (params.has("iss") || params.has("launch") || !launchMode || new URL(location.href).pathname.endsWith("/"))) {
         // Version the default launch URL to avoid cached, outdated launch settings.
-        location.replace("./launch.html" + (params.has("iss") || params.has("launch") ? location.search : "?v=clinical-context-2"));
+        location.replace("./launch.html" + (params.has("iss") || params.has("launch") ? location.search : "?v=clinical-context-3"));
         return;
       }
       if (launchMode !== "ehr-clinician") {
@@ -702,7 +702,10 @@
     }
 
     function matchesEhrPatient(resource, patientId) {
-      var reference = resource && resource.subject && resource.subject.reference;
+      // R4 MedicationRequest/Encounter/Condition/Observation link through subject;
+      // AllergyIntolerance and Immunization use patient instead.
+      var link = resource && (["AllergyIntolerance","Immunization"].indexOf(resource.resourceType) >= 0 ? resource.patient : resource.subject);
+      var reference = link && link.reference;
       if (typeof reference !== "string") return false;
       var match = reference.match(/(?:^|\/)Patient\/([A-Za-z0-9.-]+)(?:\/_history\/[A-Za-z0-9.-]+)?$/);
       return Boolean(match && match[1] === patientId);
@@ -722,7 +725,11 @@
         if (!patient || patient.resourceType !== "Patient" || patient.id !== patientId) throw new Error("Patient response did not match the authorized context.");
         return Promise.all([
           readEhrSearch(client, "Condition", patientId),
-          readEhrSearch(client, "Observation", patientId)
+          readEhrSearch(client, "Observation", patientId),
+          readEhrSearch(client, "MedicationRequest", patientId),
+          readEhrSearch(client, "AllergyIntolerance", patientId),
+          readEhrSearch(client, "Encounter", patientId),
+          readEhrSearch(client, "Immunization", patientId)
         ]).then(function (returned) {
           if (activeMode !== "demo") return;
           var conditionResult = returned[0], observationResult = returned[1];
@@ -737,13 +744,17 @@
           var observationNote = observationResult.result ? ehrSearchStatus(observationResult.result, "observation") : observationResult.error;
           if (conditions && conditionResult.result.resources.length !== conditions.length) conditionNote += " Refuted or entered-in-error conditions excluded.";
           if (observations && observationResult.result.resources.length !== observations.length) observationNote += " Cancelled or entered-in-error observations excluded.";
+          var extraTypes = ["MedicationRequest","AllergyIntolerance","Encounter","Immunization"];
+          var extra = extraTypes.map(function (type,index) { return ehrAdditionalRecords(returned[index+2],type); });
           ehrSummary = {
             source:"sandbox", patient:patient, problems:conditions, results:observations,
-            allergies:null, medications:null, immunizations:null, encounters:null,
-            resourceErrors:{problems:conditionResult.error || "", results:observationResult.error || ""},
+            medications:extra[0].items, allergies:extra[1].items, encounters:extra[2].items, immunizations:extra[3].items,
+            resourceErrors:{problems:conditionResult.error || "", results:observationResult.error || "",
+              medications:extra[0].error, allergies:extra[1].error, encounters:extra[2].error, immunizations:extra[3].error},
+            additionalNote:extra.map(function (item) { return item.note; }).join(" "),
             sourceNote:"SMART sandbox synthetic record · Patient retrieved through authorized FHIR requests. " + conditionNote + " " + observationNote
           };
-          status.textContent = "Authorized sandbox patient retrieved. " + (conditionResult.error || observationResult.error ? "Some clinical resources could not be retrieved; see record." : "Open the record to view returned clinical information.");
+          status.textContent = "Authorized sandbox patient retrieved. " + (returned.some(function (item) { return Boolean(item.error); }) ? "Some clinical resources could not be retrieved; see record." : "Open the record to view returned clinical information.");
           renderEhrDirectoryRow();
         });
       }).catch(function (error) {
@@ -751,6 +762,23 @@
         if (ehrUnauthorized(error)) { showRecovery("SMART authorization expired or was rejected (401)."); return; }
         status.textContent = resourceFailureMessage("Patient", error) + " The directory shows generated records only.";
       });
+    }
+
+    function ehrAdditionalRecords(search, type) {
+      if (!search.result) return {items:null,error:search.error,note:type + ": request unavailable."};
+      var resources = search.result.resources;
+      var items = resources.filter(function (item) {
+        if (item.status === "entered-in-error") return false;
+        if (type === "AllergyIntolerance") {
+          var verification = item.verificationStatus && item.verificationStatus.coding || [];
+          if (verification.some(function (coding) { return coding.code === "entered-in-error" || coding.code === "refuted"; })) return false;
+        }
+        return true;
+      });
+      // Keep returned cancelled/not-done records, explicitly labelled by their status.
+      var note = ehrSearchStatus(search.result,type);
+      if (resources.length !== items.length) note += " Entered-in-error or refuted entries excluded.";
+      return {items:items,error:"",note:note};
     }
 
     function ehrUnauthorized(error) {
@@ -1410,13 +1438,21 @@
       document.getElementById("patient-gender").textContent = patient.gender || "Not recorded";
       document.getElementById("patient-birth-date").textContent = patient.birthDate ? formatDate(patient.birthDate) : "Not recorded";
       var errors = data.resourceErrors || {};
-      var missingMessage = sandbox ? "Not requested from the sandbox; information unavailable." : "Not included in the synthetic record.";
+      var missingMessage = sandbox ? "Information unavailable from the sandbox." : "Not included in the synthetic record.";
       fillList("problems", data.problems, function (item) { return (codeText(item.code) || "Condition name unavailable") + (sandbox ? " · " + (codeText(item.clinicalStatus) || "Status not recorded") : (isActiveCondition(item) ? " · Active" : "")); }, errors.problems || missingMessage);
-      fillList("allergies", data.allergies, function (item) { return codeText(item.code); }, errors.allergies || missingMessage);
-      fillList("medications", data.medications, function (item) { return medicationName(item) + (item.status ? " · " + item.status : ""); }, errors.medications || missingMessage);
-      fillList("immunizations", data.immunizations, function (item) { return codeText(item.vaccineCode); }, errors.immunizations || missingMessage);
-      fillList("encounters", data.encounters, function (item) { return formatDate(item.period && item.period.start) + " · " + ((item.type && item.type[0] && codeText(item.type[0])) || "Encounter") + (item.status ? " · " + item.status : ""); }, errors.encounters || missingMessage);
-      document.getElementById("record-access-note").textContent = sandbox ? "Medication, encounter, allergy and immunization resources are not requested in this limited SMART record. Their absence here does not establish that they do not exist." : "Synthetic encounter and medication entries are illustrative; they do not document actual care or medication adherence.";
+      fillList("allergies", data.allergies, function (item) {
+        return (codeText(item.code) || "Allergy name not available") + (sandbox ? " · Clinical status: " + (codeText(item.clinicalStatus) || "Not recorded") + " · Verification: " + (codeText(item.verificationStatus) || "Not recorded") : "");
+      }, errors.allergies || missingMessage, sandbox);
+      fillList("medications", data.medications, function (item) {
+        return medicationName(item) + (item.status ? " · " + item.status : " · Status not recorded") + (sandbox && item.authoredOn ? " · Ordered " + formatDate(item.authoredOn) : "");
+      }, errors.medications || missingMessage, sandbox);
+      fillList("immunizations", data.immunizations, function (item) {
+        return (codeText(item.vaccineCode) || "Vaccine name not available") + (sandbox ? " · " + (item.status || "Status not recorded") + " · " + (item.occurrenceDateTime ? formatDate(item.occurrenceDateTime) : item.occurrenceString || "Date not recorded") : "");
+      }, errors.immunizations || missingMessage, sandbox);
+      fillList("encounters", data.encounters, function (item) {
+        return formatDate(item.period && item.period.start) + " · " + ((item.type && item.type[0] && codeText(item.type[0])) || (item.class && (item.class.display || item.class.code)) || "Encounter") + (item.status ? " · " + item.status : " · Status not recorded");
+      }, errors.encounters || missingMessage, sandbox);
+      document.getElementById("record-access-note").textContent = sandbox ? (data.additionalNote || "") + " Medication orders do not prove adherence. Empty or unavailable results do not establish the absence of records." : "Synthetic encounter and medication entries are illustrative; they do not document actual care or medication adherence.";
       var observations = data.results || [];
       var measurements = normalizeObservations(sandbox ? observations.filter(function (item) { return ["final","amended","corrected"].indexOf(item.status) >= 0; }) : observations);
       renderRecordMeasurements(measurements, data.problems || [], errors.results);
@@ -2060,7 +2096,7 @@
       body.appendChild(row);
     }
 
-    function fillList(id, items, label, unavailableMessage) {
+    function fillList(id, items, label, unavailableMessage, sandbox) {
       var list = document.getElementById(id);
       list.textContent = "";
       if (!items) {
@@ -2071,7 +2107,7 @@
       }
       if (!items.length) {
         var empty = document.createElement("li");
-        empty.textContent = "No records returned or generated.";
+        empty.textContent = sandbox ? "No displayable records returned by the sandbox. This does not establish their absence." : "No records returned or generated.";
         list.appendChild(empty);
         return;
       }
@@ -2101,9 +2137,12 @@
     }
 
     function medicationName(resource) {
+      var reference = resource.medicationReference;
+      var contained = reference && reference.reference && reference.reference.charAt(0) === "#" && (resource.contained || []).find(function (item) { return item.resourceType === "Medication" && "#" + item.id === reference.reference; });
       return codeText(resource.medicationCodeableConcept)
-        || (resource.medicationReference && resource.medicationReference.display)
-        || "Medication";
+        || (reference && reference.display)
+        || (contained && codeText(contained.code))
+        || (reference ? "Medication name not supplied in order" : "Medication name not recorded");
     }
 
     function resultLine(resource) {
