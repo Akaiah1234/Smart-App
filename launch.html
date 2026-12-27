@@ -27,7 +27,7 @@
     // Public demo: use the launch context produced by the SMART Launcher UI
     // with Provider EHR Launch, R4, one fictional preselected patient and no
     // preselected practitioner. This skips the patient picker without bypassing
-    // clinician authentication. The selected patient is not used by the dashboard.
+    // clinician authentication. The selected patient is used only for the separate EHR patient context.
     // This is a simulator configuration, not a production EHR launch token.
     var demoLaunch = "WzAsIjJjZGE1YWFkLWU0MDktNDA3MC05YTE1LWUxYzM1YzQ2ZWQ1YSIsIiIsIkFVVE8iLDAsMCwwLCIiLCIiLCIiLCIiLCIiLCIiLCIiLDAsMSwiIl0";
     if (!query.has("iss") && !query.has("launch")) {
@@ -44,7 +44,7 @@
       document.getElementById("error").textContent = (error && error.message) || String(error);
     }
     document.getElementById("back").addEventListener("click", function () { try { sessionStorage.removeItem(marker); } catch (_) {} });
-    document.getElementById("mode-note").textContent = "Sign in as a sandbox practitioner. After SMART authorization, EquiMetrics will display the synthetic population dashboard.";
+    document.getElementById("mode-note").textContent = "Sign in as a sandbox practitioner. After SMART authorization, EquiMetrics will display the synthetic population dashboard and the authorized EHR patient context.";
     if (!ehrLaunch || !query.get("launch") || !query.get("iss")) { fail(new Error("The EHR launch requires both issuer and launch context.")); return; }
     if (!window.FHIR || !window.FHIR.oauth2) { fail(new Error("The SMART client could not load. Check network availability and try again.")); return; }
     // Externally supplied SMART launches must use the designated test sandbox.
@@ -57,7 +57,7 @@
     }
     var options = {
       clientId: "my_web_app",
-      scope: "launch openid fhirUser user/Practitioner.read",
+      scope: "launch openid fhirUser user/Practitioner.read patient/Patient.read patient/Condition.read patient/Observation.read",
       redirectUri: new URL("./index.html",location.href).href
     };
     try { sessionStorage.setItem(marker,mode); } catch (_) { fail(new Error("Browser session storage is unavailable.")); return; }
