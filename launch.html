@@ -3,59 +3,64 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sign in | EquiMetrics</title>
+  <title>SMART sign-in | EquiMetrics</title>
+  <style>
+    body{font:1rem/1.6 system-ui,sans-serif;background:#f3f7f8;color:#1d2935;margin:0}
+    main{max-width:42rem;margin:10vh auto;padding:2rem;background:white;border:1px solid #dde5e1;border-radius:1rem;box-shadow:0 8px 24px #17324d14}
+    h1{color:#17324d;line-height:1.2} a{color:#2f7665} #error{color:#8a1f1f}
+  </style>
   <script src="https://cdn.jsdelivr.net/npm/fhirclient@3.0.1/bundle/fhir-client.js"></script>
 </head>
 <body>
-  <main>
-    <h1>Starting clinician sign-in…</h1>
-    <p>You are leaving this page for the SMART sandbox. Sign in as a clinician to review the authorized population dashboard.</p>
-    <p id="launch-mode-note"></p>
-    <p id="error"></p>
-  </main>
-  <script>
-    // Provider standalone against the SMART Health IT R4 sandbox.
-    // Patient context is requested only for the alternate individual-patient launch.
-    // A different iss on the query string wins, so the SMART Launcher can
-    // still start this same page.
-    var individualPatientLaunch = new URLSearchParams(location.search).get("mode") === "patient";
-    var launchOptions = [
-      2, "", "", "AUTO",
-      0, 0, 0,
-      "", "", "", "", "", "", "",
-      0, 1, ""
-    ];
-
-    var sandboxIss = "https://launch.smarthealthit.org/v/r4/sim/"
-      + btoa(JSON.stringify(launchOptions)).replace(/=+$/g, "").replace(/\+/g, "-").replace(/\//g, "_")
-      + "/fhir";
-
-    var scope = "openid fhirUser user/Practitioner.read user/Patient.read "
-      + "user/Condition.read user/Observation.read";
-    if (individualPatientLaunch) {
-      document.getElementById("launch-mode-note").textContent =
-        "Individual-patient demonstration: the SMART sandbox may ask you to select one patient.";
-      scope += " launch/patient patient/Patient.read patient/AllergyIntolerance.read "
-        + "patient/Condition.read patient/MedicationRequest.read "
-        + "patient/Immunization.read patient/Observation.read";
+<main>
+  <h1 id="title">Starting SMART sandbox sign-in…</h1>
+  <p id="mode-note" role="status"></p>
+  <p>Only use fictional sandbox records. Do not connect this educational prototype to real patient data.</p>
+  <p id="error" role="alert"></p>
+  <p><a href="./index.html" id="back">Return to the fictional dashboard</a></p>
+</main>
+<script>
+  (function () {
+    var query = new URLSearchParams(location.search);
+    var ehrLaunch = query.has("iss") && query.has("launch");
+    var patientLaunch = query.get("mode") === "patient" || ehrLaunch;
+    var mode = ehrLaunch ? "ehr" : patientLaunch ? "patient" : "population";
+    var marker = "equimetrics.launchMode";
+    function fail(error) {
+      try { sessionStorage.removeItem(marker); } catch (_) {}
+      document.getElementById("title").textContent = "Could not start SMART sign-in";
+      document.getElementById("error").textContent = (error && error.message) || String(error);
     }
-
-    // authorize() redirects the browser. Code after it does not run
-    // unless the sandbox cannot be reached.
-    FHIR.oauth2.authorize({
-      // Public client. The sandbox does not require a registered secret.
+    document.getElementById("back").addEventListener("click", function () { try { sessionStorage.removeItem(marker); } catch (_) {} });
+    document.getElementById("mode-note").textContent = patientLaunch
+      ? "Choose a sandbox patient. EquiMetrics will load that authorized patient independently of population data."
+      : "Sign in as a sandbox clinician. EquiMetrics will retrieve only the explicitly linked practitioner cohort.";
+    if (!window.FHIR || !window.FHIR.oauth2) { fail(new Error("The SMART client could not load. Check network availability and try again.")); return; }
+    // Use the existing SMART Health IT R4 launcher. Patient standalone uses the
+    // original starter's patient launch type (3); clinician standalone uses 2.
+    var launchOptions = [patientLaunch ? 3 : 2, "", "", "AUTO", 0, 0, 0, "", "", "", "", "", "", 0, 1, ""];
+    var defaultIssuer = "https://launch.smarthealthit.org/v/r4/sim/"
+      + btoa(JSON.stringify(launchOptions)).replace(/=+$/g, "").replace(/\+/g, "-").replace(/\//g, "_") + "/fhir";
+    // An externally launched SMART session must come from the existing test sandbox only.
+    var supplied = query.get("iss");
+    if (supplied) {
+      try {
+        var issuer = new URL(supplied);
+        if (issuer.origin !== "https://launch.smarthealthit.org" || !/^\/v\/r4\/(sim\/[A-Za-z0-9_-]+\/)?fhir\/?$/.test(issuer.pathname) || issuer.search || issuer.hash || issuer.username || issuer.password) throw new Error("Only the SMART Health IT R4 sandbox is permitted.");
+      } catch (error) { fail(error); return; }
+    }
+    if (query.has("launch") && !supplied) { fail(new Error("The EHR launch is missing its issuer.")); return; }
+    var patientScopes = "openid fhirUser patient/Patient.read patient/Condition.read patient/Observation.read patient/AllergyIntolerance.read patient/MedicationRequest.read patient/Immunization.read patient/Encounter.read";
+    var options = {
       clientId: "my_web_app",
-      // Population mode requests only cohort resources. The alternative retains
-      // the original patient-specific scopes without widening population access.
-      scope: scope,
-      // Must be this app's index.html. fhir-client turns the relative URL
-      // into the full GitHub Pages URL before sending it.
-      redirectUri: "index.html",
-      iss: sandboxIss
-    }).catch(function (error) {
-      document.querySelector("h1").textContent = "Could not start sign-in";
-      document.getElementById("error").textContent = error.message || String(error);
-    });
-  </script>
+      scope: patientLaunch ? (ehrLaunch ? "launch " : "launch/patient ") + patientScopes
+        : "openid fhirUser user/Practitioner.read user/Patient.read user/Condition.read user/Observation.read",
+      redirectUri: new URL("./index.html",location.href).href
+    };
+    if (!ehrLaunch) options.iss = supplied || defaultIssuer;
+    try { sessionStorage.setItem(marker,mode); } catch (_) { fail(new Error("Browser session storage is unavailable.")); return; }
+    Promise.resolve().then(function () { return window.FHIR.oauth2.authorize(options); }).catch(fail);
+  })();
+</script>
 </body>
 </html>
