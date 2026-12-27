@@ -315,11 +315,10 @@
     <header class="app-header"><span class="brand-mark" aria-hidden="true">EM</span><span>EquiMetrics</span></header>
 
     <section id="signed-out" hidden>
-      <h1>EquiMetrics</h1>
-      <h2>Clinical Outcomes &amp; Population Health</h2>
-      <p id="auth-status" role="status" hidden></p>
-      <ul>
-        <li><a class="sign-in-button" href="./launch.html?v=clinical-context-1">Sign in</a></li>
+      <h1 id="auth-heading">SMART clinician session</h1>
+      <p id="auth-status" role="status"></p>
+      <ul id="auth-retry" hidden>
+        <li><a class="sign-in-button" href="./launch.html?v=clinical-context-2">Open practitioner login</a></li>
       </ul>
     </section>
 
@@ -420,40 +419,17 @@
 
       <section class="analysis-panel patient-list-panel">
         <h2 id="patient-list-heading">Synthetic patient records</h2>
-        <p class="panel-description">Search and filter patient records without changing the population measures.</p>
+        <p class="panel-description">Search and filter the generated population records. A retrieved sandbox patient, when authorized, appears separately in the same directory and is excluded from the 250-patient calculations.</p>
+        <p id="ehr-directory-status" class="data-state" role="status" aria-live="polite"></p>
         <div class="directory-toolbar"><label for="patient-search">Patient name or ID</label><input id="patient-search" type="search" placeholder="Search patients" autocomplete="off"></div>
         <div class="table-scroll">
           <table class="analysis-table">
             <thead><tr><th scope="col">Patient</th><th scope="col">Age group</th><th scope="col">Gender</th><th scope="col">Conditions</th><th scope="col">Outcome trend</th><th scope="col"></th></tr></thead>
+            <tbody id="ehr-directory-row" hidden></tbody>
             <tbody id="patient-table"></tbody>
           </table>
         </div>
         <div class="directory-toolbar"><span id="page-status" role="status"></span><button id="page-prev" type="button">Previous</button><button id="page-next" type="button">Next</button></div>
-      </section>
-
-      <section class="analysis-panel patient-list-panel" id="ehr-context-panel" aria-labelledby="ehr-context-heading">
-        <h2 id="ehr-context-heading">EHR patient context</h2>
-        <p class="panel-description">Synthetic patient information retrieved from the SMART Health IT R4 sandbox after authorization. This record is separate from the 250-patient population.</p>
-        <p id="ehr-context-status" class="data-state" role="status" aria-live="polite">Waiting for the authorized patient context.</p>
-        <div id="ehr-context-record" hidden>
-          <h3 id="ehr-patient-name"></h3>
-          <dl class="demographics">
-            <div><dt>Patient ID</dt><dd id="ehr-patient-id" style="overflow-wrap:anywhere"></dd></div>
-            <div><dt>Age</dt><dd id="ehr-patient-age"></dd></div>
-            <div><dt>Gender</dt><dd id="ehr-patient-gender"></dd></div>
-            <div><dt>Date of birth</dt><dd id="ehr-patient-birth-date"></dd></div>
-          </dl>
-          <h3>Recorded conditions</h3>
-          <p id="ehr-condition-status" class="data-state" role="status"></p>
-          <ul id="ehr-condition-list"></ul>
-          <h3>Recorded clinical observations</h3>
-          <p id="ehr-observation-status" class="data-state" role="status"></p>
-          <div class="table-scroll"><table class="analysis-table">
-            <thead><tr><th scope="col">Measurement</th><th scope="col">Date</th><th scope="col">Value</th><th scope="col">Unit</th><th scope="col">Status</th></tr></thead>
-            <tbody id="ehr-observation-table"></tbody>
-          </table></div>
-        </div>
-        <p class="panel-description">Only the patient supplied by the EHR launch is requested. Missing or unavailable information is not assumed normal or absent.</p>
       </section>
 
       <p class="accountability-note" id="accountability-note">Differences between demographic groups are descriptive signals for further investigation. They do not establish discrimination, causation, or quality of care. Population results use locally generated synthetic records.</p>
@@ -474,6 +450,7 @@
         <a class="change-patient" id="change-patient" href="#analytics-dashboard">Back to population dashboard</a>
       </header>
 
+      <p class="connection-notice" id="record-source-note" hidden></p>
       <section class="record-summary" aria-labelledby="conditions-heading">
         <h2 id="conditions-heading">Diagnosed conditions</h2>
         <ul id="problems"></ul>
@@ -526,6 +503,7 @@
     var params = new URLSearchParams(location.search);
     var cameBackFromAuth = params.has("code") || params.has("error") || params.has("state");
     var summary = null;
+    var ehrSummary = null;
     var population = null;
     var activeMode = "initial";
     var pageNumber = 1;
@@ -543,7 +521,7 @@
       try { sessionStorage.clear(); } catch (_) {}
       document.getElementById("analytics-dashboard").hidden = true;
       document.getElementById("record").hidden = true;
-      location.replace("./index.html?entry=signin");
+      location.replace("./index.html?entry=signed-out");
     }
     function notice(message) {
       var node = document.getElementById("connection-notice");
@@ -558,8 +536,9 @@
       document.getElementById("analytics-dashboard").hidden = true;
       document.getElementById("record").hidden = true;
       document.getElementById("signed-out").hidden = false;
-      document.getElementById("auth-status").hidden = false;
-      document.getElementById("auth-status").textContent = message + " Try signing in again.";
+      document.getElementById("auth-heading").textContent = "SMART authorization unavailable";
+      document.getElementById("auth-retry").hidden = false;
+      document.getElementById("auth-status").textContent = message + " Try practitioner login again.";
     }
     function loadSmartLibrary() {
       if (window.FHIR && window.FHIR.oauth2) return Promise.resolve(window.FHIR);
@@ -572,11 +551,17 @@
       });
     }
     function startApplication() {
-      if (params.get("entry") === "signin" && !cameBackFromAuth) {
+      if (params.get("entry") === "signed-out" && !cameBackFromAuth) {
         clearLaunchMarker();
         activeMode = "signed-out";
         document.getElementById("signed-out").hidden = false;
-        document.getElementById("auth-status").hidden = true;
+        document.getElementById("auth-heading").textContent = "Signed out";
+        document.getElementById("auth-status").textContent = "Your local EquiMetrics session has ended.";
+        document.getElementById("auth-retry").hidden = false;
+        return;
+      }
+      if (params.get("entry") === "signin" && !cameBackFromAuth) {
+        location.replace("./launch.html?v=clinical-context-2");
         return;
       }
       if (params.has("error")) {
@@ -587,7 +572,7 @@
       // External EHR context is forwarded unchanged; this prototype permits only the test sandbox.
       if (!cameBackFromAuth && (params.has("iss") || params.has("launch") || !launchMode || new URL(location.href).pathname.endsWith("/"))) {
         // Version the default launch URL to avoid cached, outdated launch settings.
-        location.replace("./launch.html" + (params.has("iss") || params.has("launch") ? location.search : "?v=clinical-context-1"));
+        location.replace("./launch.html" + (params.has("iss") || params.has("launch") ? location.search : "?v=clinical-context-2"));
         return;
       }
       if (launchMode !== "ehr-clinician") {
@@ -595,8 +580,9 @@
         return;
       }
       document.getElementById("signed-out").hidden = false;
-      document.getElementById("auth-status").hidden = false;
-      document.getElementById("auth-status").textContent = "Signing in…";
+      document.getElementById("auth-heading").textContent = "Completing SMART authorization…";
+      document.getElementById("auth-retry").hidden = true;
+      document.getElementById("auth-status").textContent = "Connecting to the sandbox.";
       var timeout;
       Promise.race([
         loadSmartLibrary().then(function (FHIR) { return FHIR.oauth2.ready(); }),
@@ -650,12 +636,12 @@
       ]).then(function (resource) {
         clearTimeout(timeout);
         if (!resource || resource.resourceType !== "Practitioner" || resource.id !== practitionerId) throw new Error("Practitioner response did not match");
-        return "SMART clinician sign-in completed · FHIR Practitioner resource retrieved successfully. Population analytics use locally generated synthetic data; the EHR patient context is shown separately.";
+        return "SMART clinician sign-in completed · FHIR Practitioner resource retrieved successfully. Population analytics use locally generated synthetic data; the authorized sandbox record appears in the patient directory.";
       }).catch(function (error) {
         clearTimeout(timeout);
         var status = Number(error && (error.status || error.statusCode || error.response && error.response.status));
         if (status === 401) throw error;
-        return "SMART clinician sign-in completed · FHIR Practitioner read could not be verified. " + resourceFailureMessage("Practitioner", error) + " Population analytics use locally generated synthetic data; the EHR patient context is shown separately.";
+        return "SMART clinician sign-in completed · FHIR Practitioner read could not be verified. " + resourceFailureMessage("Practitioner", error) + " Population analytics use locally generated synthetic data; the authorized sandbox record appears in the patient directory.";
       });
     }
 
@@ -673,7 +659,7 @@
       document.getElementById("patient-list-heading").textContent =
         "Patient directory (" + population.patients.length + ")";
       document.getElementById("accountability-note").textContent =
-        "Population calculations use only locally generated fictional records. The separate EHR patient context contains synthetic records retrieved from the authorized SMART sandbox and is excluded from all population measures. Trend labels are illustrative, not clinical decision support. Demographic differences are investigation signals, not evidence of discrimination or care quality.";
+        "Population calculations use only locally generated fictional records. The sandbox patient record in the directory is retrieved through SMART authorization and excluded from all population measures. Trend labels are illustrative, not clinical decision support. Demographic differences are investigation signals, not evidence of discrimination or care quality.";
       document.getElementById("trend-filter").value = "all";
       notice(connectionStatus);
       initializeFilters();
@@ -683,12 +669,12 @@
 
 
     function clearEhrContext() {
-      document.getElementById("ehr-context-record").hidden = true;
-      ["ehr-context-status","ehr-patient-name","ehr-patient-id","ehr-patient-age",
-        "ehr-patient-gender","ehr-patient-birth-date","ehr-condition-status","ehr-condition-list",
-        "ehr-observation-status","ehr-observation-table"].forEach(function (id) {
-        document.getElementById(id).textContent = "";
-      });
+      ehrSummary = null;
+      document.getElementById("ehr-directory-row").textContent = "";
+      document.getElementById("ehr-directory-row").hidden = true;
+      document.getElementById("ehr-directory-status").textContent = "";
+      document.getElementById("record-source-note").textContent = "";
+      document.getElementById("record-source-note").hidden = true;
     }
 
     function requestEhrResource(client, path) {
@@ -724,51 +710,81 @@
 
     function loadEhrPatientContext(client) {
       clearEhrContext();
-      var status = document.getElementById("ehr-context-status");
-      var record = document.getElementById("ehr-context-record");
+      var status = document.getElementById("ehr-directory-status");
       var patientId = ehrPatientId(client);
       if (!patientId) {
-        status.textContent = "The SMART response did not provide a valid patient context. No patient information was requested. Sign in again using the published clinician launch.";
+        status.textContent = "No authorized sandbox patient context was supplied. The directory shows generated records only.";
         return Promise.resolve();
       }
-      status.textContent = "Retrieving the authorized patient and clinical resources…";
+      status.textContent = "Retrieving the authorized sandbox patient…";
       return requestEhrResource(client, "Patient/" + encodeURIComponent(patientId)).then(function (patient) {
         if (activeMode !== "demo") return;
         if (!patient || patient.resourceType !== "Patient" || patient.id !== patientId) throw new Error("Patient response did not match the authorized context.");
-        document.getElementById("ehr-patient-name").textContent = formatName(patient);
-        document.getElementById("ehr-patient-id").textContent = patient.id;
-        document.getElementById("ehr-patient-age").textContent = formatAge(patient.birthDate);
-        document.getElementById("ehr-patient-gender").textContent = patient.gender || "Not recorded";
-        document.getElementById("ehr-patient-birth-date").textContent = patient.birthDate ? formatDate(patient.birthDate) : "Not recorded";
-        status.textContent = "Patient retrieved from the authorized sandbox. Loading conditions and observations…";
-        record.hidden = false;
-        document.getElementById("ehr-condition-status").textContent = "Loading conditions…";
-        document.getElementById("ehr-observation-status").textContent = "Loading observations…";
         return Promise.all([
-          searchEhrPatientResources(client, "Condition", patientId).then(renderEhrConditions, function (error) {
-            handleEhrResourceFailure("Condition", error, "ehr-condition-status");
-          }),
-          searchEhrPatientResources(client, "Observation", patientId).then(renderEhrObservations, function (error) {
-            handleEhrResourceFailure("Observation", error, "ehr-observation-status");
-          })
-        ]).then(function () {
-          if (activeMode === "demo") status.textContent = "Patient retrieved successfully from the SMART sandbox. See the condition and observation results below.";
+          readEhrSearch(client, "Condition", patientId),
+          readEhrSearch(client, "Observation", patientId)
+        ]).then(function (returned) {
+          if (activeMode !== "demo") return;
+          var conditionResult = returned[0], observationResult = returned[1];
+          var conditions = conditionResult.result ? conditionResult.result.resources.filter(function (resource) {
+            var verification = resource.verificationStatus && resource.verificationStatus.coding || [];
+            return !verification.some(function (coding) { return coding.code === "entered-in-error" || coding.code === "refuted"; });
+          }) : null;
+          var observations = observationResult.result ? observationResult.result.resources.filter(function (resource) {
+            return resource.status !== "entered-in-error" && resource.status !== "cancelled";
+          }) : null;
+          var conditionNote = conditionResult.result ? ehrSearchStatus(conditionResult.result, "condition") : conditionResult.error;
+          var observationNote = observationResult.result ? ehrSearchStatus(observationResult.result, "observation") : observationResult.error;
+          if (conditions && conditionResult.result.resources.length !== conditions.length) conditionNote += " Refuted or entered-in-error conditions excluded.";
+          if (observations && observationResult.result.resources.length !== observations.length) observationNote += " Cancelled or entered-in-error observations excluded.";
+          ehrSummary = {
+            source:"sandbox", patient:patient, problems:conditions, results:observations,
+            allergies:null, medications:null, immunizations:null, encounters:null,
+            resourceErrors:{problems:conditionResult.error || "", results:observationResult.error || ""},
+            sourceNote:"SMART sandbox synthetic record · Patient retrieved through authorized FHIR requests. " + conditionNote + " " + observationNote
+          };
+          status.textContent = "Authorized sandbox patient retrieved. " + (conditionResult.error || observationResult.error ? "Some clinical resources could not be retrieved; see record." : "Open the record to view returned clinical information.");
+          renderEhrDirectoryRow();
         });
       }).catch(function (error) {
         if (activeMode !== "demo") return;
-        record.hidden = true;
-        handleEhrResourceFailure("Patient", error, "ehr-context-status");
+        if (ehrUnauthorized(error)) { showRecovery("SMART authorization expired or was rejected (401)."); return; }
+        status.textContent = resourceFailureMessage("Patient", error) + " The directory shows generated records only.";
       });
     }
 
-    function handleEhrResourceFailure(type, error, statusId) {
-      if (activeMode !== "demo") return;
-      var httpStatus = Number(error && (error.status || error.statusCode || error.response && error.response.status));
-      if (httpStatus === 401) {
-        showRecovery("SMART authorization expired or was rejected (401).");
-        return;
-      }
-      document.getElementById(statusId).textContent = resourceFailureMessage(type, error) + " Information unavailable; no conclusion can be drawn from an unsuccessful request.";
+    function ehrUnauthorized(error) {
+      return Number(error && (error.status || error.statusCode || error.response && error.response.status)) === 401;
+    }
+
+    function readEhrSearch(client, type, patientId) {
+      return searchEhrPatientResources(client, type, patientId).then(function (result) {
+        return {result:result,error:""};
+      }, function (error) {
+        if (ehrUnauthorized(error)) throw error;
+        return {result:null,error:resourceFailureMessage(type,error) + " Information unavailable."};
+      });
+    }
+
+    function renderEhrDirectoryRow() {
+      var body = document.getElementById("ehr-directory-row");
+      body.textContent = "";
+      body.hidden = true;
+      if (!ehrSummary || activeMode !== "demo") return;
+      var row = document.createElement("tr");
+      var patient = ehrSummary.patient;
+      var nameCell = document.createElement("td");
+      var name = document.createElement("div"); name.textContent = formatName(patient);
+      var source = document.createElement("small"); source.textContent = "FHIR sandbox · synthetic"; source.style.color = "var(--green)";
+      nameCell.appendChild(name); nameCell.appendChild(source); row.appendChild(nameCell);
+      appendCell(row, demographicValue(patient,"ageGroup"));
+      appendCell(row, patient.gender || "Not recorded");
+      appendCell(row, ehrSummary.problems ? (ehrSummary.problems.slice(0,3).map(conditionLabel).join(", ") || "No entries returned") + (ehrSummary.problems.length > 3 ? " +" + (ehrSummary.problems.length-3) + " more" : "") : "Unavailable");
+      appendCell(row, "View record");
+      var cell = document.createElement("td"), button = document.createElement("button");
+      button.type = "button"; button.textContent = "Open record";
+      button.addEventListener("click",function () { if (ehrSummary && activeMode === "demo") showSummary(ehrSummary); });
+      cell.appendChild(button); row.appendChild(cell); body.appendChild(row); body.hidden = false;
     }
 
     function searchEhrPatientResources(client, resourceType, patientId) {
@@ -798,65 +814,20 @@
       return text;
     }
 
-    function renderEhrConditions(result) {
-      if (activeMode !== "demo") return;
-      var status = document.getElementById("ehr-condition-status");
-      status.textContent = ehrSearchStatus(result, "condition");
-      var conditions = result.resources.filter(function (resource) {
-        var verification = resource.verificationStatus && resource.verificationStatus.coding || [];
-        return !verification.some(function (coding) { return coding.code === "entered-in-error" || coding.code === "refuted"; });
-      });
-      var list = document.getElementById("ehr-condition-list");
-      list.textContent = "";
-      conditions.slice(0,12).forEach(function (condition) {
-        var item = document.createElement("li");
-        item.textContent = (codeText(condition.code) || "Condition name unavailable") + " · " + (codeText(condition.clinicalStatus) || "Status not recorded");
-        list.appendChild(item);
-      });
-      if (conditions.length !== result.resources.length) status.textContent += " Refuted or entered-in-error conditions are not displayed.";
-      if (conditions.length > 12) status.textContent += " Showing 12 conditions.";
-      if (!conditions.length) status.textContent += " No displayable condition entries.";
-    }
-
-    function renderEhrObservations(result) {
-      if (activeMode !== "demo") return;
-      var status = document.getElementById("ehr-observation-status");
-      var body = document.getElementById("ehr-observation-table");
-      body.textContent = "";
+    function ehrObservationHistory(observations) {
       var rows = [];
-      var excluded = 0;
-      result.resources.forEach(function (observation) {
-        if (observation.status === "entered-in-error" || observation.status === "cancelled") { excluded++; return; }
+      (observations || []).forEach(function (observation) {
         var date = observation.effectiveDateTime || observation.effectiveInstant || (observation.effectivePeriod && observation.effectivePeriod.start) || observation.issued || "";
         var components = Array.isArray(observation.component) ? observation.component : [];
-        var fields = components.length ? components : [observation];
-        fields.forEach(function (field) {
+        (components.length ? components : [observation]).forEach(function (field) {
           var quantity = field.valueQuantity;
           var value = observationValue(field);
           if (quantity && quantity.comparator && quantity.value != null) value = quantity.comparator + " " + value;
-          rows.push({
-            label: codeText(field.code) || codeText(observation.code) || "Clinical observation",
-            date: date,
-            value: value,
-            unit: quantity && (quantity.unit || quantity.code) || "Not recorded / not applicable",
-            status: observation.status || "Not recorded"
-          });
+          rows.push({label:(codeText(field.code) || codeText(observation.code) || "Clinical observation") + " · " + (observation.status || "Status not recorded"),
+            date:date, value:value, unit:quantity && (quantity.unit || quantity.code) || "Not recorded / not applicable"});
         });
       });
-      rows.sort(function (a,b) { return observationTime(b.date) - observationTime(a.date); });
-      rows.slice(0,12).forEach(function (resultRow) {
-        var row = document.createElement("tr");
-        appendCell(row,resultRow.label);
-        appendCell(row,resultRow.date ? formatDate(resultRow.date) : "Not recorded");
-        appendCell(row,resultRow.value == null || resultRow.value === "" ? "Not recorded" : resultRow.value);
-        appendCell(row,resultRow.unit);
-        appendCell(row,resultRow.status);
-        body.appendChild(row);
-      });
-      status.textContent = ehrSearchStatus(result, "observation");
-      if (excluded) status.textContent += " Cancelled or entered-in-error observations are not displayed.";
-      if (rows.length) status.textContent += " Showing " + Math.min(12,rows.length) + " result rows from this page, ordered by recorded date.";
-      else appendDataMessage(body,5,"No displayable results returned.");
+      return rows.sort(function (a,b) { return observationTime(b.date) - observationTime(a.date); });
     }
 
     function authenticatedPractitionerId(client) {
@@ -902,29 +873,20 @@
       var disease = document.getElementById("disease-filter").value;
       var select = document.getElementById("outcome-filter");
       var previous = select.value;
+      var recordedCodes = {};
+      population.observations.forEach(function (observation) {
+        recordedCodes[getCode(observation.code)] = true;
+        (observation.component || []).forEach(function (component) { recordedCodes[getCode(component.code)] = true; });
+      });
       var available = measurementDefinitions.filter(function (definition) {
-        return definition.conditionKeys && definition.conditionKeys.indexOf(disease) >= 0;
+        if (!definition.conditionKeys || !definition.conditionKeys.length) return definition.codes.some(function (code) { return recordedCodes[code]; });
+        return disease === "all" ? syntheticConditionDefinitions.some(function (condition) { return definition.conditionKeys.indexOf(condition.key) >= 0; })
+          : definition.conditionKeys.indexOf(disease) >= 0;
       });
-      if (disease === "all") {
-        available = measurementDefinitions.filter(function (definition) {
-          return definition.conditionKeys && syntheticConditionDefinitions.some(function (condition) {
-            return definition.conditionKeys.indexOf(condition.key) >= 0;
-          });
-        });
-      } else if (!available.length) {
-        available = measurementDefinitions;
-      }
       select.textContent = "";
-      available.forEach(function (definition) {
-        select.appendChild(createOption(definition.key, definition.label));
-      });
-      var preferred = syntheticConditionDefinitions.filter(function (definition) { return definition.key === disease; })[0];
-      var preferredMeasure = preferred && available.filter(function (definition) {
-        return definition.key === preferred.measure;
-      })[0];
-      select.value = available.some(function (definition) { return definition.key === previous; })
-        ? previous
-        : (preferredMeasure && preferredMeasure.key || (available[0] && available[0].key || ""));
+      select.appendChild(createOption("","Select an outcome measure"));
+      available.forEach(function (definition) { select.appendChild(createOption(definition.key, definition.label)); });
+      select.value = available.some(function (definition) { return definition.key === previous; }) ? previous : "";
     }
 
     function createOption(value, label) {
@@ -1080,6 +1042,9 @@
     }
 
     function renderAnalytics() {
+      var trendFilter = document.getElementById("trend-filter");
+      trendFilter.disabled = !selectedOutcome();
+      if (trendFilter.disabled) trendFilter.value = "all";
       renderPrevalence();
       renderOutcomeAndQuality();
       renderEquity();
@@ -1152,8 +1117,18 @@
       var status = document.getElementById("outcome-status");
       chart.textContent = "";
       document.getElementById("trend-summary").textContent = "";
-      if (!cohort.length || !definition) {
-        status.textContent = "Not available: no eligible patients or outcome measure.";
+      if (!definition) {
+        document.getElementById("outcome-definition").textContent = "Select an outcome measure to view its clinical trends.";
+        status.textContent = "Choose a measurement above to display its results.";
+        document.getElementById("quality-value").textContent = "—";
+        document.getElementById("care-gap-value").textContent = "—";
+        document.getElementById("quality-definition").textContent = "Select an outcome measure to calculate monitoring coverage.";
+        document.getElementById("care-gap-definition").textContent = "Select an outcome measure to calculate potential documentation gaps.";
+        return;
+      }
+      if (!cohort.length) {
+        document.getElementById("outcome-definition").textContent = definition.label + " (" + definition.unit + ")";
+        status.textContent = "Not available: no eligible patients.";
         setQualityUnavailable();
         return;
       }
@@ -1165,7 +1140,7 @@
       document.getElementById("outcome-definition").textContent =
         "Monthly median of the latest " + definition.label.toLowerCase()
         + " reading per patient, in " + definition.unit
-        + ". Numerator: patients with a dated reading; denominator: condition-eligible patients in the selected cohort.";
+        + ". Numerator: patients with a dated reading; denominator: eligible patients for the selected measure and cohort.";
       var trends = readingsByPatient.reduce(function (counts, entry) {
         var trend = classifyPatientTrend(entry.patient, definition);
         counts[trend] = (counts[trend] || 0) + 1;
@@ -1197,9 +1172,9 @@
       document.getElementById("quality-value").textContent =
         patientsWithData.length + "/" + denominator + " (" + (100 * patientsWithData.length / denominator).toFixed(1) + "%)";
       document.getElementById("quality-definition").textContent =
-        "Documentation coverage. Numerator: condition-eligible patients with ≥1 compatible, dated "
+        "Documentation coverage. Numerator: eligible patients with ≥1 compatible, dated "
         + definition.label + " observation in period. Denominator: " + denominator
-        + " patients with the selected condition and demographic filter. Not a guideline-based quality measure.";
+        + " patients eligible for this measure within the selected filters. Not a guideline-based quality measure.";
       document.getElementById("care-gap-value").textContent =
         gaps + "/" + denominator + " (" + (100 * gaps / denominator).toFixed(1) + "%)";
       document.getElementById("care-gap-definition").textContent =
@@ -1280,6 +1255,11 @@
       var body = document.getElementById("equity-table");
       body.textContent = "";
       var definition = selectedOutcome();
+      if (!definition) {
+        appendDataMessage(body, 3, "Select an outcome measure to compare demographic outcomes.");
+        document.getElementById("equity-status").textContent = "";
+        return;
+      }
       var dimension = document.getElementById("demographic-filter").value;
       var cohort = conditionCohort();
       if (definition && definition.conditionKeys) {
@@ -1360,7 +1340,7 @@
         var trendCell = document.createElement("td");
         var pill = document.createElement("span");
         pill.className = "trend-pill trend-" + trend;
-        pill.textContent = trendLabel(trend);
+        pill.textContent = definition ? trendLabel(trend) : "Select measure";
         trendCell.appendChild(pill);
         row.appendChild(trendCell);
         var cell = document.createElement("td");
@@ -1415,7 +1395,11 @@
       document.getElementById("analytics-dashboard").hidden = true;
       document.getElementById("record").hidden = false;
       document.getElementById("record-mode").hidden = false;
-      document.getElementById("record-mode").textContent = "Synthetic patient record";
+      var sandbox = data.source === "sandbox";
+      document.getElementById("record-mode").textContent = sandbox ? "FHIR sandbox · synthetic" : "Synthetic patient record";
+      var sourceNote = document.getElementById("record-source-note");
+      sourceNote.textContent = sandbox ? data.sourceNote + " Measurement cards and trends use finalized/amended/corrected observations only." : "";
+      sourceNote.hidden = !sandbox;
       document.getElementById("record-mode").classList.add("demo");
       document.getElementById("change-patient").textContent = "Back to population dashboard";
       document.getElementById("sign-out").textContent = "Sign out";
@@ -1426,16 +1410,21 @@
       document.getElementById("patient-gender").textContent = patient.gender || "Not recorded";
       document.getElementById("patient-birth-date").textContent = patient.birthDate ? formatDate(patient.birthDate) : "Not recorded";
       var errors = data.resourceErrors || {};
-      var missingMessage = "Not included in the synthetic record.";
-      fillList("problems", data.problems, function (item) { return codeText(item.code) + (isActiveCondition(item) ? " · Active" : ""); }, errors.problems || missingMessage);
+      var missingMessage = sandbox ? "Not requested from the sandbox; information unavailable." : "Not included in the synthetic record.";
+      fillList("problems", data.problems, function (item) { return (codeText(item.code) || "Condition name unavailable") + (sandbox ? " · " + (codeText(item.clinicalStatus) || "Status not recorded") : (isActiveCondition(item) ? " · Active" : "")); }, errors.problems || missingMessage);
       fillList("allergies", data.allergies, function (item) { return codeText(item.code); }, errors.allergies || missingMessage);
       fillList("medications", data.medications, function (item) { return medicationName(item) + (item.status ? " · " + item.status : ""); }, errors.medications || missingMessage);
       fillList("immunizations", data.immunizations, function (item) { return codeText(item.vaccineCode); }, errors.immunizations || missingMessage);
       fillList("encounters", data.encounters, function (item) { return formatDate(item.period && item.period.start) + " · " + ((item.type && item.type[0] && codeText(item.type[0])) || "Encounter") + (item.status ? " · " + item.status : ""); }, errors.encounters || missingMessage);
-      document.getElementById("record-access-note").textContent = "Synthetic encounter and medication entries are illustrative; they do not document actual care or medication adherence.";
-      var measurements = normalizeObservations(data.results || []);
+      document.getElementById("record-access-note").textContent = sandbox ? "Medication, encounter, allergy and immunization resources are not requested in this limited SMART record. Their absence here does not establish that they do not exist." : "Synthetic encounter and medication entries are illustrative; they do not document actual care or medication adherence.";
+      var observations = data.results || [];
+      var measurements = normalizeObservations(sandbox ? observations.filter(function (item) { return ["final","amended","corrected"].indexOf(item.status) >= 0; }) : observations);
       renderRecordMeasurements(measurements, data.problems || [], errors.results);
-      renderObservationHistory(measurements);
+      if (sandbox) {
+        document.getElementById("measurement-gaps").textContent = "Measurements reflect only returned finalized results; missing or unavailable data do not establish missed care.";
+        document.getElementById("unavailable-measurements").textContent = "This is a limited first-page view of authorized results.";
+        renderObservationHistory({history:ehrObservationHistory(observations)},errors.results);
+      } else renderObservationHistory(measurements);
       window.scrollTo(0, 0);
     }
 
@@ -2034,15 +2023,15 @@
       container.appendChild(svg);
     }
 
-    function renderObservationHistory(normalized) {
+    function renderObservationHistory(normalized, resultError) {
       var body = document.getElementById("results");
       body.textContent = "";
       var recent = document.getElementById("recent-results");
       recent.textContent = "";
       var rows = normalized.history;
       if (!rows.length) {
-        appendHistoryRow(recent, "Clinical results", "Not recorded", "Not recorded", "Not recorded");
-        appendHistoryRow(body, "Earlier results", "Not recorded", "Not recorded", "Not recorded");
+        appendDataMessage(recent, 4, resultError || "No displayable clinical results returned.");
+        appendDataMessage(body, 4, resultError || "No earlier results available.");
         return;
       }
       rows.slice(0,6).forEach(function (row) {

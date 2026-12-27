@@ -9,8 +9,8 @@
 1. Open [the deployed application](https://akaiah1234.github.io/Smart-App/) in a fresh browser window (or an incognito/private window).
 2. The app starts the SMART Health IT R4 simulator in **Provider EHR Launch** mode. Its public launch configuration preselects one fictional patient, but leaves the practitioner selection open. Select a test practitioner and complete the simulator's sign-in and consent prompts. This is a demonstration login; never enter a real EHR password or real patient information.
 3. After authorization, the simulator redirects back to the application. A successful clinician sign-in should display the Clinical Outcomes & Population Health dashboard, including the clinician connection status.
-4. Explore the 250-patient synthetic population using condition, reporting period, outcome and demographic filters. Search the patient directory and open an individual record.
-5. Scroll below the directory to **EHR patient context**. The app requests the patient supplied in the authorized SMART launch, then retrieves that patient's available conditions and observations. Check that the patient identity, condition and observation sections show retrieved information. A missing context, denied request, or empty/partial result is labelled rather than replaced by made-up EHR data.
+4. Explore the 250-patient generated synthetic population using disease, reporting period and demographic filters. The outcome selector initially reads **Select an outcome measure**; choose a measurement to display its trend, coverage and demographic outcomes. Before selection, disease prevalence and the patient directory remain available. Search the directory and open an individual record.
+5. Scroll to the **Patient directory (250)**. The authorized sandbox patient appears first in the same directory with the label **FHIR sandbox · synthetic**, when retrieval succeeds. Click **Open record** to view the returned patient identity, conditions and observations in the same record layout. This one sandbox patient is outside the 250 generated records and population filters/counts. A missing context, denied request, or empty/partial result is labelled instead of being replaced by generated data.
 
 The default homepage starts the launcher automatically. No application secret or manual server entry is required. If starting from the [SMART Health IT Launcher](https://launch.smarthealthit.org/), choose Provider EHR Launch, FHIR R4, and one fictional patient (to avoid the patient picker); leave the practitioner unselected, and enter the following public launch URL:
 
@@ -31,7 +31,7 @@ EquiMetrics is a clinician-facing, FHIR-enabled educational prototype designed t
 
 As a Health Informatics and Information Management student at the University of Central Florida, I am interested in using healthcare data to improve clinical performance, patient outcomes, healthcare delivery, and organizational accountability.
 
-The starter application focused on a patient-facing individual record and sharing workflow. EquiMetrics extends that concept into a clinician-facing population health dashboard, with disease prevalence, longitudinal measurement trends, monitoring-data coverage, demographic comparisons, search, patient drill-down, and a separate authorized EHR patient context. The app retains a single clinician dashboard rather than switching between multiple data modes.
+The starter application focused on a patient-facing individual record and sharing workflow. EquiMetrics extends that concept into a clinician-facing population health dashboard, with disease prevalence, longitudinal measurement trends, monitoring-data coverage, demographic comparisons, search, patient drill-down, and an authorized sandbox patient row integrated into the same patient directory. The app retains a single clinician dashboard rather than switching between multiple data modes.
 
 | Feature | Description |
 | --- | --- |
@@ -41,7 +41,7 @@ The starter application focused on a patient-facing individual record and sharin
 | Health equity | Median latest recorded values and counts across age, administrative gender, race and ethnicity. |
 | Patient directory | Ten records per page, search by name/ID and trend filtering. |
 | Individual records | Synthetic diagnoses, measurements, trends, results, care history and expandable additional sections. |
-| EHR patient context | Authorized sandbox patient demographics, conditions and observations, presented separately from the illustrative population. |
+| Authorized sandbox record | Demographics, conditions and observations from a single authorized launch patient. Uses the existing patient-directory and individual-record views, but is excluded from population measures. |
 
 The population contains 250 locally generated fictional adult patients in five mutually exclusive cohorts. This simplified cohort design does not represent actual disease prevalence or the possibility of multiple coexisting conditions in real healthcare populations.
 
@@ -67,19 +67,19 @@ EquiMetrics uses the SMART Health IT R4 sandbox and the SMART FHIR JavaScript cl
 
 The response to a patient read is a Patient resource. The searches return FHIR search Bundles; the app extracts resources from their entries and checks each Condition and Observation's subject reference against the authorized Patient ID. It displays only matching resources. The patient ID comes from the SMART client's launch context, not from the local synthetic population or a hard-coded ID used for API requests. An unavailable or inconsistent patient context results in no patient requests.
 
-The app presents clinical information from the returned resources in the EHR patient context section. It requests only the first page of up to 50 matches per resource type, displays up to 12 condition entries and 12 observation result rows, and indicates additional pages or excluded records. Observation rows are ordered by recorded dates within the returned page, not across the entire record. The app is not a comprehensive view of the patient's health history. A Condition/Observation with a nonmatching subject is excluded. Refuted or entered-in-error conditions and cancelled or entered-in-error observations are not displayed.
+The app presents returned clinical information through the existing patient directory and individual record layout, with a sandbox source label. It requests only the first page of up to 50 matches per resource type and indicates additional pages or excluded records. The sandbox record displays valid returned conditions and observations in the existing recent and earlier results tables, preserving observation statuses. Only finalized, amended or corrected compatible observations contribute to measurement cards and trends. Observation rows are ordered by recorded dates within the returned page, not across the entire record. The app is not a comprehensive view of the patient's health history. A Condition/Observation with a nonmatching subject is excluded. Refuted or entered-in-error conditions and cancelled or entered-in-error observations are not displayed.
 
 ### Code to show in the demonstration
 
 - `index.html`: `verifyPractitioner` for the clinician's authorized FHIR read.
 - `ehrPatientId` and `loadEhrPatientContext` for the patient context and Patient read.
 - `searchEhrPatientResources` for patient-specific Condition and Observation searches and Bundle processing.
-- `renderEhrConditions` and `renderEhrObservations` for rendering the returned clinical information.
+- `renderEhrDirectoryRow`, `showSummary` and `ehrObservationHistory` for rendering the retrieved patient in the common directory and individual record interface.
 - `createSyntheticDataset(250)` for the separate locally generated population.
 
 ### Source distinction
 
-The 250-patient population dashboard uses locally generated synthetic FHIR R4-style Patient, Condition, Observation, Encounter and MedicationRequest objects. Only the separate EHR patient context and Practitioner verification come from the authorized sandbox. The EHR patient context is not counted in population totals and is not used to calculate the population analytics. Locally generated records are never uploaded to the sandbox. Both sources are fictional educational data.
+The 250-patient population dashboard uses locally generated synthetic FHIR R4-style Patient, Condition, Observation, Encounter and MedicationRequest objects. Only the authorized sandbox patient (labelled in the patient directory) and Practitioner verification come from the authorized sandbox. The sandbox patient is not counted in population totals and is not used to calculate population analytics. Locally generated records are never uploaded to the sandbox. Both sources are fictional educational data.
 
 The synthetic resources use SNOMED CT condition codes, LOINC observation codes, UCUM-style units and US Core demographic extension structures for illustrative interoperability. They have not undergone formal FHIR profile validation.
 
@@ -126,7 +126,7 @@ The app does not ask users for passwords directly or hard-code authorization cod
 
 ## Requirement 4: Accurate and understandable information
 
-Population calculations use clearly labelled denominators, recorded measurements and compatible units. Individual local records show available dated results, clinical conditions, and additional history. The EHR patient context displays actual returned synthetic sandbox information separately.
+Population calculations use clearly labelled denominators, recorded measurements and compatible units. Individual local records show available dated results, clinical conditions, and additional history. The authorized sandbox patient uses the same individual record view, with a distinct source label and a notice about the limits of the returned information. The measurement selector waits for a clinician to select an outcome; trend filters, coverage and demographic outcome analysis do not assign results until a measure is chosen.
 
 - **Documented current prevalence:** patients with a coded active/recurrent/relapsing condition divided by the selected demographic population. Not historical period prevalence.
 - **Monitoring-data coverage:** eligible patients with at least one compatible dated observation during the reporting period divided by the eligible cohort.
@@ -140,7 +140,7 @@ Missing measurements, unknown values and unavailable allergy or immunization rec
 ## Requirement 5: Responsible development
 
 - **Synthetic data:** all local patients, measurements and encounters are fictional; the only remote server is the educational SMART Health IT R4 sandbox. The two data sources are labelled and are never mixed into one population calculation.
-- **Secret protection:** the repository contains public sandbox configuration only. Access tokens and authorization codes are obtained at runtime through the SMART client, are not embedded in source code, and must not appear in screenshots or the submitted video. No client secret, real password or private API key is required or stored in this static application. The sign-out action clears this browser's local session storage and displayed records; it does not guarantee termination of the remote simulator login session.
+- **Secret protection:** the repository contains public sandbox configuration only. Access tokens and authorization codes are obtained at runtime through the SMART client, are not embedded in source code, and must not appear in screenshots or the submitted video. No client secret, real password or private API key is required or stored in this static application. The sign-out action clears this browser's local session storage and displayed records, then shows a signed-out confirmation with a link back to the practitioner login; it does not guarantee termination of the remote simulator login session. The normal initial visit automatically launches the SMART practitioner login, with no separate EquiMetrics login form.
 - **Authorization:** the app requires SMART clinician authorization before opening the dashboard. Only patient-context reads and the Practitioner read are requested, without write permissions, broader retries or an open-server fallback. Invalid or expired authorization is reported. A denied clinical resource read is shown as unavailable.
 - **Limitations:** this static educational prototype is not clinically validated, a production security boundary or a real EHR integration. The local population is an illustrative, nonrepresentative dataset. The authorized sandbox record is limited to one launch patient and bounded search responses; there is no multi-patient EHR population analysis. Local metrics are not validated care-quality measures, medications are not proof of adherence, and descriptive trends are not diagnostic or treatment recommendations.
 - **Privacy:** do not enter or connect to real patient information. The previous starter app's external SMART Health Link hosting feature is not enabled. No patient resources are sent to a third-party sharing endpoint.
@@ -160,7 +160,7 @@ EquiMetrics is a clinician-facing application. It does not implement a patient-f
 | `.nojekyll` | GitHub Pages static file delivery. |
 | `README.md` | Reviewer launch instructions and supporting explanations. |
 
-The app uses HTML, CSS, JavaScript, SVG charts and the SMART FHIR client. It is served from the repository root on GitHub Pages. No custom server is required. The earlier published clinician-only workflow was verified with the real SMART sandbox (clinician sign-in, Practitioner read, population dashboard and patient directory). The extended patient-context implementation passed local JavaScript and simulated SMART/FHIR tests for read-only patient-specific requests, resource identity and subject matching, missing/denied results, authorization expiry, sign-out, first-page limits, component values, all five population cohorts, and preservation of the 250-patient analytics. Verify the new deployed version with the actual sandbox using the launch instructions above before recording; local mock tests do not establish live sandbox retrieval.
+The app uses HTML, CSS, JavaScript, SVG charts and the SMART FHIR client. It is served from the repository root on GitHub Pages. No custom server is required. The earlier published clinician-only workflow was verified with the real SMART sandbox (clinician sign-in, Practitioner read, population dashboard and patient directory). The extended patient-context implementation passed local JavaScript and simulated SMART/FHIR tests for read-only patient-specific requests, resource identity and subject matching, missing/denied results, authorization expiry, sign-out, first-page limits, component values, integrated sandbox patient directory and common record viewer, outcome placeholder/selection, all five population cohorts, and preservation of the 250-patient analytics. Verify the new deployed version with the actual sandbox using the launch instructions above before recording; local mock tests do not establish live sandbox retrieval.
 
 A future production implementation would need validated analytical definitions, full conformance and security review, appropriate clinical data authorization, comprehensive pagination, coverage and consent handling, and EHR integration testing.
 
